@@ -16,6 +16,7 @@ from sinaleira_data import (
     copy_to_clipboard,
     get_provider_group,
     get_most_available_model,
+    get_active_models,
 )
 
 
@@ -25,9 +26,12 @@ class ModelWindow:
         self.sort_reverse = True
         self.models = []
         self.all_items = []
+        self.row_items = {}
+        self.active_models = set()
         self.source_text = ""
         self.setup_window()
         self.build_ui()
+        self.root.after(10000, self._poll_active)
 
     def setup_window(self):
         self.root.title("Sinaleira de IA - Modelos Disponíveis")
@@ -70,13 +74,16 @@ class ModelWindow:
         ttk.Button(toolbar, text="❌ Fechar", command=self.on_close).pack(side=tk.RIGHT, padx=5)
         ttk.Button(toolbar, text="📋 Copiar Mais Disponível", command=self.copy_best).pack(side=tk.RIGHT, padx=5)
 
-        columns = ("#", "Provedor", "Modelo", "Tamanho", "Tipo", "Custo / Saldo", "Estabilidade", "Padrão")
+        columns = ("#", "Provedor", "Modelo", "Tamanho", "Tipo", "Custo / Saldo",
+                   "Estabilidade", "Padrão", "Em Uso")
         self.tree = ttk.Treeview(self.root, columns=columns, show="headings", selectmode="browse")
 
         col_widths = {"#": 40, "Provedor": 140, "Modelo": 300, "Tamanho": 70,
-                      "Tipo": 120, "Custo / Saldo": 320, "Estabilidade": 130, "Padrão": 70}
+                      "Tipo": 120, "Custo / Saldo": 320, "Estabilidade": 130, "Padrão": 70,
+                      "Em Uso": 85}
         col_anchors = {"#": tk.CENTER, "Provedor": tk.CENTER, "Modelo": tk.W, "Tamanho": tk.CENTER,
-                       "Tipo": tk.CENTER, "Custo / Saldo": tk.W, "Estabilidade": tk.CENTER, "Padrão": tk.CENTER}
+                       "Tipo": tk.CENTER, "Custo / Saldo": tk.W, "Estabilidade": tk.CENTER,
+                       "Padrão": tk.CENTER, "Em Uso": tk.CENTER}
 
         for col in columns:
             self.tree.heading(col, text=col, command=lambda c=col: self.sort_by_column(c))
@@ -138,6 +145,7 @@ class ModelWindow:
             if status.get("error"):
                 self.source_text += f" - {status['error']}"
 
+        self.active_models = get_active_models()
         self.apply_filter()
 
     def _tag_for_score(self, score):
@@ -152,6 +160,7 @@ class ModelWindow:
     def apply_filter(self):
         filter_val = self.filter_var.get()
         self.tree.delete(*self.tree.get_children())
+        self.row_items = {}
         current_default = get_current_default()
         visible = 0
 
@@ -165,21 +174,58 @@ class ModelWindow:
             bar_len = score // 5
             bar = "█" * bar_len + "░" * (20 - bar_len)
             is_default = "✓" if current_default == f"{provider}/{model_id}" else ""
-            tag = self._tag_for_score(score)
+            is_active = f"{provider}/{model_id}" in self.active_models
+            tag = "active" if is_active else self._tag_for_score(score)
 
-            self.tree.insert("", tk.END, values=(
+            item_id = self.tree.insert("", tk.END, values=(
                 visible, provider, item_data['name'], item_data['size'],
-                item_data['type'], item_data['cost'], f"{bar} {score}/100", is_default
+                item_data['type'], item_data['cost'], f"{bar} {score}/100", is_default,
+                "▶ AGORA" if is_active else ""
             ), tags=(tag, model_id, provider, item_data['group']))
+
+            self.row_items[item_id] = {
+                'provider': provider,
+                'model_id': model_id,
+                'group': item_data['group'],
+                'base_tag': self._tag_for_score(score),
+            }
 
         self.tree.tag_configure("high", background="#E8F5E9")
         self.tree.tag_configure("medium", background="#FFF3E0")
         self.tree.tag_configure("low", background="#FBE9E7")
         self.tree.tag_configure("verylow", background="#FCE4EC")
+        self.tree.tag_configure("active", background="#B3E5FC", font=('DejaVu Sans', 10, 'bold'))
 
         self.status_var.set(
             f"Mostrando: {visible} / {len(self.all_items)} modelos | Filtro: {filter_val} | "
-            f"{self.source_text} | Duplo clique=Copiar ID | Clique direito=Definir Padrão")
+            f"{self.source_text} | Azul = em uso agora | Duplo clique=Copiar ID")
+
+    def _apply_active_styles(self):
+        """Repinta as linhas ja exibidas sem recriar a tabela."""
+        for item_id, info in self.row_items.items():
+            full_id = f"{info['provider']}/{info['model_id']}"
+            is_active = full_id in self.active_models
+            tag = "active" if is_active else info['base_tag']
+            values = list(self.tree.item(item_id, "values"))
+            if len(values) >= 9:
+                values[8] = "▶ AGORA" if is_active else ""
+            self.tree.item(item_id, values=values,
+                           tags=(tag, info['model_id'], info['provider'], info['group']))
+
+    def _poll_active(self):
+        """Atualiza a cada 10s quais modelos estao em uso agora."""
+        try:
+            if self.root.winfo_exists():
+                active = get_active_models()
+                if active != self.active_models:
+                    self.active_models = active
+                    self._apply_active_styles()
+        except Exception:
+            pass
+        try:
+            self.root.after(10000, self._poll_active)
+        except Exception:
+            pass
 
     def sort_by_column(self, col):
         if col == "Estabilidade":

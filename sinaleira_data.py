@@ -19,7 +19,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 # ============================================================
 # FALLBACK - usada apenas se o servidor do OpenCode estiver inacessivel
@@ -644,6 +644,51 @@ def get_groups(models=None):
     ordered = [g for g in GROUP_ORDER if g in used]
     ordered.extend(sorted(used - set(ordered)))
     return ordered
+
+
+def _api_get(path, params=None):
+    """GET autenticado no servidor local do OpenCode. Retorna a resposta JSON ou None."""
+    endpoint = _service_endpoint()
+    if not endpoint:
+        return None
+    base, password, user = endpoint
+    url = f"{base}{path}"
+    if params:
+        url += "?" + urlencode(params)
+    try:
+        return _http_get_json(url, user, password, timeout=5)
+    except Exception:
+        return None
+
+
+def get_active_models():
+    """Modelos em uso AGORA (id 'provider/model' das sessoes com status running)."""
+    payload = _api_get("/api/session/active")
+    active = (payload or {}).get("data") or {}
+    if not active:
+        return set()
+
+    ids = list(active.keys())
+    mapping = {}
+
+    # A lista de sessoes ja traz o modelo; normalmente cobre todos os ativos.
+    sessions = (_api_get("/api/session", {"limit": str(max(50, len(ids)))}) or {}).get("data") or []
+    for session in sessions:
+        model = session.get("model") or {}
+        sid = session.get("id")
+        if sid and model.get("providerID") and model.get("id"):
+            mapping[sid] = f"{model['providerID']}/{model['id']}"
+
+    # Fallback individual para sessoes ativas fora da primeira pagina.
+    for sid in ids:
+        if sid in mapping:
+            continue
+        session = (_api_get(f"/api/session/{quote(str(sid), safe='')}") or {}).get("data") or {}
+        model = session.get("model") or {}
+        if model.get("providerID") and model.get("id"):
+            mapping[sid] = f"{model['providerID']}/{model['id']}"
+
+    return {mapping[sid] for sid in ids if sid in mapping}
 
 
 def get_most_available_model(force_refresh=False):

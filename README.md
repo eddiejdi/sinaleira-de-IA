@@ -7,6 +7,7 @@ Aplicativo de system tray que mostra todos os modelos de IA disponíveis no Open
 - **Ícone na system tray** (bandeja do sistema)
 - **Janela GUI** com lista completa de modelos
 - **Lista consultada ONLINE** na API do OpenCode (`GET /api/model`)
+- **Modelos em uso agora destacados em azul** (sessões com status `running`, atualizado a cada 10s)
 - **Ordenação por estabilidade** (verde=alta, amarelo=média, vermelho=baixa)
 - **Filtros por provedor** (NVIDIA, OpenAI, Google, xAI, OpenCode, etc.)
 - **Indicação FREE/PAID** de cada modelo
@@ -108,6 +109,7 @@ python3 sinaleira.py
   - 📋 Copiar Mais Disponível
   - ❌ Fechar
 - **Na janela**: filtro por grupo, duplo clique copia o ID, clique direito define o padrão, **🔄 Atualizar** reconsulta a API
+- **Linhas azuis com “▶ AGORA”** indicam modelos sendo usados neste momento por alguma sessão do OpenCode; a coluna “Em Uso” é atualizada automaticamente a cada 10 segundos (`/api/session/active` + modelo de cada sessão)
 
 > **Arquitetura:** o ícone (`sinaleira.py`) e a janela (`sinaleira_gui.py`) rodam em
 > **processos separados**. Isso evita o conflito de dois Tkinter no mesmo processo,
