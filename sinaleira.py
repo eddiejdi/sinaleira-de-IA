@@ -93,7 +93,7 @@ def open_gui(icon=None, item=None):
 
 def copy_best_model(icon=None, item=None):
     """Copy the most stable FREE model ID to clipboard"""
-    best = get_most_available_model()
+    best = get_most_available_model(force_refresh=True)
     if not best:
         return
     copy_to_clipboard(best["full_id"])

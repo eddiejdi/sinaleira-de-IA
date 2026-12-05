@@ -4,20 +4,38 @@ Sinaleira de IA - CLI Version
 Shows all available AI models from OpenCode API ordered by stability
 Works on Windows, Linux, and macOS.
 
-Usa a mesma fonte de dados do app (sinaleira_data.py), sem duplicar a lista.
+A lista e consultada ONLINE na API do OpenCode (com cache/fallback),
+sempre pela mesma fonte usada pelo app (sinaleira_data.py).
 """
 import sys
 
 from sinaleira_data import (
-    MODELS,
+    load_models,
+    get_models_status,
     get_current_default,
     set_default_model,
     get_provider_group,
+    get_groups,
     get_most_available_model,
 )
 
+FILTER_COLORS = (
+    (80, "\033[92m"),
+    (60, "\033[93m"),
+    (40, "\033[33m"),
+    (0, "\033[91m"),
+)
+
+
+def _color_for(score):
+    for threshold, color in FILTER_COLORS:
+        if score >= threshold:
+            return color
+    return "\033[91m"
+
 
 def print_table(filter_group=None):
+    models = load_models()
     print("\n" + "=" * 120)
     print(f"{'#':>2}  {'Provider':<16} {'Model':<38} {'Size':>8} {'Type':<14} {'Cost / Balance':<35} {'Stability':<10}")
     print("=" * 120)
@@ -25,7 +43,7 @@ def print_table(filter_group=None):
     displayed = 0
     current_default = get_current_default()
 
-    for i, (provider, model_id, name, size, mtype, cost, score) in enumerate(MODELS, 1):
+    for provider, model_id, name, size, mtype, cost, score in models:
         group = get_provider_group(provider, model_id)
         if filter_group and filter_group != "All" and group != filter_group:
             continue
@@ -33,25 +51,20 @@ def print_table(filter_group=None):
         displayed += 1
         bar_len = score // 5
         bar = "█" * bar_len + "░" * (20 - bar_len)
-        if score >= 80:
-            color_start, color_end = "\033[92m", "\033[0m"
-        elif score >= 60:
-            color_start, color_end = "\033[93m", "\033[0m"
-        elif score >= 40:
-            color_start, color_end = "\033[33m", "\033[0m"
-        else:
-            color_start, color_end = "\033[91m", "\033[0m"
+        color_start = _color_for(score)
+        color_end = "\033[0m"
 
         default_mark = " ✓" if current_default == f"{provider}/{model_id}" else ""
-        free_tag = " ✓ FREE" if "FREE" in cost else ""
         display_name = name[:38] + "…" if len(name) > 38 else name
 
-        print(f"{displayed:>2}  {provider:<16} {display_name:<38} {size:>8} {mtype:<14} {cost:<35} {color_start}{bar} {score}/100{color_end}{free_tag}{default_mark}")
+        print(f"{displayed:>2}  {provider:<16} {display_name:<38} {size:>8} {mtype:<14} {cost:<35} {color_start}{bar} {score}/100{color_end}{default_mark}")
 
     print("=" * 120)
-    print(f"\nShowing: {displayed} / {len(MODELS)} models | Filter: {filter_group or 'All'}")
-    print("Green=High stability | Yellow=Medium | Orange=Low | Red=Very Low (rate limited)")
-    print("✓ = Current default | ✓ FREE = No cost")
+    print(f"\nShowing: {displayed} / {len(models)} models | Filter: {filter_group or 'All'}")
+    status = get_models_status()
+    print(f"Fonte: {status.get('source')} | {status.get('url') or ''}")
+    if status.get("error"):
+        print(f"Aviso: {status['error']}")
 
 
 def set_default_cmd(provider, model_id):
@@ -62,11 +75,12 @@ def set_default_cmd(provider, model_id):
 
 def print_best_model():
     """Show the most stable FREE model available"""
-    free_models = [m for m in MODELS if "FREE" in m[5]]
+    models = load_models(force_refresh=True)
+    free_models = [m for m in models if "FREE" in m[5]]
     if not free_models:
         print("No FREE models found.")
         return
-    free_models.sort(key=lambda x: x[6], reverse=True)
+    free_models.sort(key=lambda x: (-x[6], x[1]))
 
     print("\n" + "=" * 60)
     print("🏆 MELHOR MODELO FREE DISPONÍVEL")
@@ -75,12 +89,8 @@ def print_best_model():
     for i, (provider, model_id, name, size, mtype, cost, score) in enumerate(free_models[:5], 1):
         bar_len = score // 5
         bar = "█" * bar_len + "░" * (20 - bar_len)
-        if score >= 80:
-            color_start, color_end = "\033[92m", "\033[0m"
-        elif score >= 60:
-            color_start, color_end = "\033[93m", "\033[0m"
-        else:
-            color_start, color_end = "\033[91m", "\033[0m"
+        color_start = _color_for(score)
+        color_end = "\033[0m"
 
         marker = " ← RECOMENDADO" if i == 1 else ""
         print(f"{i}. {name} ({size})")
@@ -95,11 +105,15 @@ def print_best_model():
 
 
 def print_groups():
-    groups = set(get_provider_group(p, m) for p, m, *_ in MODELS)
+    models = load_models()
+    groups = get_groups(models)
     print("Available filter groups:")
-    for g in sorted(groups):
-        count = sum(1 for p, m, *_ in MODELS if get_provider_group(p, m) == g)
+    for g in groups:
+        count = sum(1 for p, m, *_ in models if get_provider_group(p, m) == g)
         print(f"  {g} ({count} models)")
+
+    status = get_models_status()
+    print(f"\nTotal: {len(models)} models | Fonte: {status.get('source')}")
 
 
 if __name__ == "__main__":

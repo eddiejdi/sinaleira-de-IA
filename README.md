@@ -6,6 +6,7 @@ Aplicativo de system tray que mostra todos os modelos de IA disponíveis no Open
 
 - **Ícone na system tray** (bandeja do sistema)
 - **Janela GUI** com lista completa de modelos
+- **Lista consultada ONLINE** na API do OpenCode (`GET /api/model`)
 - **Ordenação por estabilidade** (verde=alta, amarelo=média, vermelho=baixa)
 - **Filtros por provedor** (NVIDIA, OpenAI, Google, xAI, OpenCode, etc.)
 - **Indicação FREE/PAID** de cada modelo
@@ -13,20 +14,39 @@ Aplicativo de system tray que mostra todos os modelos de IA disponíveis no Open
 - **Copiar ID do modelo** para clipboard
 - **Cross-platform**: Windows, Linux, macOS
 
-## 📋 Modelos Suportados
+## 📡 Fonte dos dados (online)
 
-| Grupo | Modelos | Melhor Estabilidade |
-|-------|---------|---------------------|
-| NVIDIA Direct | 15 | Nemotron 3 Ultra 550B (100/100) |
-| OpenRouter (OpenAI) | 19 | GPT-6.2 Astra (85/100) |
-| OpenCode Proxy | 10 | Nemotron 3.5 Super VL Free (55/100) |
-| OpenRouter (Google) | 7 | Gemini Carbon (78/100) |
-| OpenRouter (Free) | 6 | Nemotron 3 Ultra Free (40/100) |
-| OpenRouter (NVIDIA) | 5 | Nemotron 3 Ultra 550B (75/100) |
-| OpenRouter (XAI) | 2 | Grok 3 Latest (75/100) |
-| OpenRouter (Other) | 11 | Solar Pro 4 (70/100) |
-| GitHub Copilot | 1 | GPT-5.3 Codex (70/100) |
-| OpenCode Go | 1 | GPT-6 Luna (75/100) |
+A lista **não é mais fixa**: a cada consulta o app chama o servidor local do
+OpenCode (`GET /api/model`) e monta a tabela com tudo o que está disponível
+na sua instalação (hoje ~460 modelos, incluindo NVIDIA, Google, GitHub Copilot,
+OpenRouter, OpenCode Go, xAI, Ollama, Vast.ai etc.).
+
+- **Cache em disco**: 10 minutos. O botão **🔄 Atualizar** da janela força uma
+  nova consulta; o item “Copiar Mais Disponível” da bandeja também consulta na hora.
+- **Sem servidor?** Se o OpenCode estiver parado, o app usa o último cache salvo
+  e, na primeira execução sem cache, uma lista embutida de emergência.
+- **Filtros** são gerados dinamicamente a partir dos provedores encontrados.
+- A **estabilidade** é calculada por um score heurístico: confiabilidade do
+  provedor, tier free/pago, status (active/beta), tempo de lançamento, suporte a
+  *tools* e tamanho de contexto. Modelos FREE com maior score aparecem primeiro
+  no “Copiar Mais Disponível”.
+
+### Onde o app encontra o servidor
+
+O app lê URL e senha do servidor em `service.json`:
+
+1. `OPENCODE_SERVICE_FILE` (variável de ambiente, caminho opcional)
+2. `~/.local/state/opencode/service.json`
+3. `~/.config/opencode/service.json`
+4. `%LOCALAPPDATA%\opencode\service.json` / `%APPDATA%\opencode\service.json` (Windows)
+
+Também é possível definir manualmente:
+
+```bash
+export OPENCODE_SERVICE_URL=http://127.0.0.1:49374
+export OPENCODE_SERVICE_PASSWORD=sua-senha
+# opcional: OPENCODE_SERVICE_USER=opencode
+```
 
 ## 🚀 Instalação
 
@@ -87,7 +107,7 @@ python3 sinaleira.py
   - 🤖 Mostrar Sinaleira de IA
   - 📋 Copiar Mais Disponível
   - ❌ Fechar
-- **Na janela**: filtro por grupo, duplo clique copia o ID, clique direito define o padrão
+- **Na janela**: filtro por grupo, duplo clique copia o ID, clique direito define o padrão, **🔄 Atualizar** reconsulta a API
 
 > **Arquitetura:** o ícone (`sinaleira.py`) e a janela (`sinaleira_gui.py`) rodam em
 > **processos separados**. Isso evita o conflito de dois Tkinter no mesmo processo,

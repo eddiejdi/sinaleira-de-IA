@@ -1,24 +1,33 @@
 #!/usr/bin/env python3
 """
 Sinaleira de IA - Dados e utilitarios compartilhados
-Lista de modelos, leitura/escrita de config do OpenCode, clipboard.
+
+A lista de modelos e obtida ONLINE do servidor local do OpenCode
+(GET /api/model), usando a URL/senha de ~/.local/state/opencode/service.json.
+Ha cache em disco (10 min) e uma lista embutida de emergencia para quando
+o servidor esta parado/offline.
 """
+import base64
 import json
 import os
-import sys
-import time
 import platform
-import tempfile
+import re
 import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
+from urllib.parse import urlencode
 
 # ============================================================
-# MODEL DATA - Ordered by stability within each provider group
-# Format: (provider, model_id, display_name, size, type, cost_status, stability_score)
+# FALLBACK - usada apenas se o servidor do OpenCode estiver inacessivel
+# Formato: (provider, model_id, display_name, size, type, cost_status, stability_score)
 # ============================================================
 
-MODELS = [
-    # ===== NVIDIA DIRECT (Official API) - HIGHEST STABILITY =====
+FALLBACK_MODELS = [
+    # ===== NVIDIA DIRECT (Official API) =====
     ("nvidia", "nvidia/nemotron-3-ultra-550b-a55b", "Nemotron 3 Ultra 550B", "550B", "Chat", "FREE (NVIDIA direct)", 100),
     ("nvidia", "nvidia/nemotron-3.5-super-vl-120b-a12b", "Nemotron 3.5 Super VL", "120B", "Vision+Chat", "FREE (NVIDIA direct)", 95),
     ("nvidia", "nvidia/nemotron-3.5-lightning-30b-a3b", "Nemotron 3.5 Lightning", "30B MoE", "Fast Chat", "FREE (NVIDIA direct)", 90),
@@ -106,14 +115,349 @@ MODELS = [
     ("openrouter", "scaledown/toolcall:free", "Toolcall (Free)", "?", "Tools", "FREE (OpenRouter - rate limited)", 15),
 ]
 
-PROVIDER_INFO = {
-    "nvidia": "NVIDIA Direct",
-    "openrouter": "OpenRouter",
-    "opencode": "OpenCode Proxy",
-    "github-copilot": "GitHub Copilot",
-    "opencode-go": "OpenCode Go",
+# ============================================================
+# Online discovery / parsing
+# ============================================================
+
+CACHE_TTL_SECONDS = 600  # 10 minutos
+
+PROVIDER_BASE_STABILITY = {
+    "nvidia": 92,
+    "google": 88,
+    "github-copilot": 88,
+    "xai-oauth": 84,
+    "ollama": 82,
+    "opencode-go": 76,
+    "openrouter": 68,
+    "opencode": 58,
+    "vast-coder": 66,
+    "vast-on-demand": 60,
+    "hermes": 58,
 }
 
+GROUP_ORDER = [
+    "NVIDIA Direct",
+    "GitHub Copilot",
+    "Google Direct",
+    "XAI (OAuth)",
+    "OpenCode Go",
+    "OpenRouter (OpenAI)",
+    "OpenRouter (Google)",
+    "OpenRouter (XAI)",
+    "OpenRouter (NVIDIA)",
+    "OpenRouter (Free)",
+    "OpenRouter (Other)",
+    "OpenCode Proxy",
+    "Ollama (Local)",
+    "Vast.ai",
+    "Hermes",
+    "Other",
+]
+
+_models_cache = None
+_models_cache_time = 0.0
+_last_source = None
+_last_error = None
+_last_fetch_url = None
+
+
+def _cache_file():
+    home = Path.home()
+    if platform.system() == "Windows":
+        base = Path(os.environ.get("LOCALAPPDATA") or (home / "AppData" / "Local"))
+    elif platform.system() == "Darwin":
+        base = home / "Library" / "Caches"
+    else:
+        base = Path(os.environ.get("XDG_CACHE_HOME") or (home / ".cache"))
+    return base / "sinaleira" / "models.json"
+
+
+def _service_candidates():
+    """Possible locations of service.json (url + password of the local OpenCode server)"""
+    home = Path.home()
+    paths = []
+    env_file = os.environ.get("OPENCODE_SERVICE_FILE")
+    if env_file:
+        paths.append(Path(env_file))
+    paths.extend([
+        home / ".local" / "state" / "opencode" / "service.json",
+        home / ".config" / "opencode" / "service.json",
+    ])
+    for env_name in ("LOCALAPPDATA", "APPDATA"):
+        value = os.environ.get(env_name)
+        if value:
+            paths.append(Path(value) / "opencode" / "service.json")
+    paths.extend([
+        home / "AppData" / "Local" / "opencode" / "service.json",
+        home / "AppData" / "Roaming" / "opencode" / "service.json",
+    ])
+    return paths
+
+
+def _service_endpoint():
+    """Return (base_url, password, user) of the running OpenCode server, or None"""
+    env_url = os.environ.get("OPENCODE_SERVICE_URL")
+    env_password = os.environ.get("OPENCODE_SERVICE_PASSWORD")
+    if env_url and env_password:
+        return env_url.rstrip("/"), env_password, os.environ.get("OPENCODE_SERVICE_USER", "opencode")
+
+    for path in _service_candidates():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        url = data.get("url")
+        password = data.get("password")
+        if url and password:
+            return url.rstrip("/"), password, os.environ.get("OPENCODE_SERVICE_USER", "opencode")
+    return None
+
+
+def _http_get_json(url, user, password, timeout=8):
+    token = base64.b64encode(f"{user}:{password}".encode()).decode()
+    req = urllib.request.Request(url)
+    req.add_header("Authorization", f"Basic {token}")
+    req.add_header("Accept", "application/json")
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _extract_size(text):
+    match = re.search(r"(\d+(?:\.\d+)?)\s*([bBtT])\b", text or "")
+    if not match:
+        return "?"
+    return f"{match.group(1)}{match.group(2).upper()}"
+
+
+def _model_type(model):
+    caps = model.get("capabilities") or {}
+    inputs = caps.get("input") or []
+    parts = []
+    if "image" in inputs:
+        parts.append("Vision")
+    if "audio" in inputs:
+        parts.append("Audio")
+
+    base = (model.get("type") or "chat").lower()
+    label = "Chat" if base == "chat" else base.capitalize()
+
+    identifier = (model.get("modelID") or "").lower()
+    if re.search(r"code|coder|codex", identifier):
+        label = "Code"
+
+    return "+".join(parts + [label]) if parts else label
+
+
+def _cost_label(model, provider):
+    costs = model.get("cost") or []
+    if costs:
+        cost = costs[0] or {}
+        price_in = cost.get("input") or 0
+        price_out = cost.get("output") or 0
+        if price_in == 0 and price_out == 0:
+            if provider == "openrouter":
+                return "FREE (OpenRouter)"
+            if provider == "opencode":
+                return "FREE (OpenCode proxy)"
+            if provider == "nvidia":
+                return "FREE (NVIDIA direct)"
+            if provider == "google":
+                return "FREE (Google direct)"
+            if provider == "github-copilot":
+                return "FREE (Copilot)"
+            if provider == "ollama":
+                return "FREE (local)"
+            if provider in ("vast-coder", "vast-on-demand"):
+                return "FREE (Vast.ai)"
+            return "FREE"
+        return f"PAID ${price_in:g}/${price_out:g} per 1M"
+
+    # Sem metadados de custo: depende do tipo de provedor
+    if provider == "github-copilot":
+        return "FREE (assinatura Copilot)"
+    if provider == "ollama":
+        return "FREE (local)"
+    if provider == "xai-oauth":
+        return "FREE (assinatura XAI)"
+    if provider in ("vast-coder", "vast-on-demand"):
+        return "ALUGADO (Vast.ai)"
+    return "N/D (custo nao informado)"
+
+
+def _is_free(cost_label):
+    return "FREE" in cost_label
+
+
+def _stability(model, provider, cost_label):
+    score = PROVIDER_BASE_STABILITY.get(provider, 55)
+
+    status = (model.get("status") or "active").lower()
+    if status != "active":
+        score -= 8
+    if not model.get("enabled", True):
+        score -= 40
+
+    if _is_free(cost_label):
+        # tiers gratuitos do OpenRouter sao rate-limited
+        if provider == "openrouter":
+            score -= 6
+        elif provider == "opencode":
+            score -= 2
+    elif cost_label.startswith("PAID"):
+        # endpoint pago normalmente tem SLA melhor que o tier free
+        score += 3
+
+    # capacidade de uso como agente e contexto grande contam para "disponivel"
+    caps = model.get("capabilities") or {}
+    if caps.get("tools"):
+        score += 3
+    context = (model.get("limit") or {}).get("context") or 0
+    if context >= 131072:
+        score += 1
+
+    released = (model.get("time") or {}).get("released") or 0
+    if released:
+        age_days = (time.time() * 1000 - released) / 86_400_000
+        if age_days < 10:
+            score -= 5
+        elif age_days < 30:
+            score -= 2
+        elif age_days > 365:
+            score += 2
+
+    return max(1, min(99, int(round(score))))
+
+
+def _parse_models(raw_models):
+    parsed = []
+    seen = set()
+    for model in raw_models:
+        provider = model.get("providerID")
+        model_id = model.get("modelID")
+        if not provider or not model_id:
+            continue
+        key = (provider, model_id)
+        if key in seen:
+            continue
+        seen.add(key)
+
+        name = model.get("name") or model_id
+        size = _extract_size(f"{name} {model_id}")
+        mtype = _model_type(model)
+        cost = _cost_label(model, provider)
+        score = _stability(model, provider, cost)
+        parsed.append((provider, model_id, name, size, mtype, cost, score))
+
+    def sort_key(item):
+        provider, model_id, name, _size, _mtype, cost, score = item
+        return (-score, get_provider_group(provider, model_id), name.lower(), model_id)
+
+    parsed.sort(key=sort_key)
+    return parsed
+
+
+def _fetch_from_api():
+    global _last_error, _last_fetch_url
+    endpoint = _service_endpoint()
+    if not endpoint:
+        _last_error = "servidor OpenCode nao encontrado (service.json ausente)"
+        return []
+
+    base, password, user = endpoint
+    _last_fetch_url = base
+
+    directories = []
+    for candidate in (str(Path.home()), os.getcwd()):
+        if candidate not in directories:
+            directories.append(candidate)
+
+    last_error = None
+    for directory in directories:
+        url = f"{base}/api/model?{urlencode({'location[directory]': directory})}"
+        try:
+            payload = _http_get_json(url, user, password)
+        except Exception as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
+            break  # erro de conexao/autenticacao: nao adianta tentar outro diretorio
+        data = payload.get("data") or []
+        if data:
+            _last_error = None
+            return _parse_models(data)
+        last_error = "API respondeu sem modelos"
+
+    _last_error = last_error or "API respondeu sem modelos"
+    return []
+
+
+def _save_cache(models):
+    try:
+        path = _cache_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "saved_at": time.time(),
+            "source": _last_fetch_url,
+            "models": [list(m) for m in models],
+        }
+        path.write_text(json.dumps(payload), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _load_cache(max_age=None):
+    try:
+        path = _cache_file()
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        saved_at = float(payload.get("saved_at") or 0)
+        if max_age is not None and time.time() - saved_at > max_age:
+            return None
+        models = [tuple(m) for m in payload.get("models") or [] if len(m) == 7]
+        return models or None
+    except Exception:
+        return None
+
+
+def load_models(force_refresh=False):
+    """Return the model list. Online API first, disk cache, then built-in fallback."""
+    global _models_cache, _models_cache_time, _last_source
+
+    now = time.time()
+    if not force_refresh and _models_cache is not None and now - _models_cache_time < CACHE_TTL_SECONDS:
+        return _models_cache
+
+    models = _fetch_from_api()
+    if models:
+        _models_cache = models
+        _models_cache_time = now
+        _last_source = "online"
+        _save_cache(models)
+        return models
+
+    cached = _load_cache()  # cache expirado ainda serve como fallback
+    if cached:
+        _models_cache = cached
+        _models_cache_time = now
+        _last_source = "cache"
+        return cached
+
+    _models_cache = list(FALLBACK_MODELS)
+    _models_cache_time = now
+    _last_source = "fallback"
+    return _models_cache
+
+
+def get_models_status():
+    """Describe where the current list came from (for the GUI/CLI)."""
+    return {
+        "source": _last_source,
+        "count": len(_models_cache) if _models_cache is not None else 0,
+        "error": _last_error,
+        "url": _last_fetch_url,
+    }
+
+
+# ============================================================
+# Configuracao do OpenCode
+# ============================================================
 
 def get_config_path():
     """Get config path based on OS"""
@@ -162,6 +506,10 @@ def set_default_model(provider, model_id):
     except Exception as e:
         return False, f"Error: {e}"
 
+
+# ============================================================
+# Clipboard
+# ============================================================
 
 CLIP_FILE = Path(tempfile.gettempdir()) / "sinaleira_de_ia_clip.txt"
 CLIP_PID = Path(tempfile.gettempdir()) / "sinaleira_de_ia_clip.pid"
@@ -248,39 +596,63 @@ def stop_clip_server():
         pass
 
 
+# ============================================================
+# Grouping / selection
+# ============================================================
+
 def get_provider_group(provider, model_id):
     """Determine which filter group a model belongs to"""
     if provider == "nvidia":
         return "NVIDIA Direct"
-    elif provider == "opencode":
-        return "OpenCode Proxy"
-    elif provider == "github-copilot":
+    if provider == "google":
+        return "Google Direct"
+    if provider == "github-copilot":
         return "GitHub Copilot"
-    elif provider == "opencode-go":
+    if provider == "xai-oauth":
+        return "XAI (OAuth)"
+    if provider == "opencode":
+        return "OpenCode Proxy"
+    if provider == "opencode-go":
         return "OpenCode Go"
-    elif provider == "openrouter":
+    if provider == "ollama":
+        return "Ollama (Local)"
+    if provider in ("vast-coder", "vast-on-demand"):
+        return "Vast.ai"
+    if provider == "hermes":
+        return "Hermes"
+    if provider == "openrouter":
         mid = model_id.lower()
+        if mid.endswith(":free"):
+            return "OpenRouter (Free)"
         if "openai" in mid or "gpt-" in mid or mid.startswith("~openai"):
             return "OpenRouter (OpenAI)"
-        elif "google" in mid or "gemini" in mid or "paligemma" in mid:
+        if "google" in mid or "gemini" in mid or "paligemma" in mid:
             return "OpenRouter (Google)"
-        elif "x-ai" in mid or "grok" in mid:
+        if "x-ai" in mid or "grok" in mid:
             return "OpenRouter (XAI)"
-        elif ":free" in mid:
-            return "OpenRouter (Free)"
-        elif "nvidia" in mid or "nemotron" in mid:
+        if "nvidia" in mid or "nemotron" in mid:
             return "OpenRouter (NVIDIA)"
-        else:
-            return "OpenRouter (Other)"
+        return "OpenRouter (Other)"
     return "Other"
 
 
-def get_most_available_model():
+def get_groups(models=None):
+    """Filter groups present in the list, in display order"""
+    if models is None:
+        models = load_models()
+    used = {get_provider_group(p, m) for p, m, *_ in models}
+    ordered = [g for g in GROUP_ORDER if g in used]
+    ordered.extend(sorted(used - set(ordered)))
+    return ordered
+
+
+def get_most_available_model(force_refresh=False):
     """Find the most stable FREE model available for consumption"""
-    free_models = [m for m in MODELS if "FREE" in m[5]]
+    models = load_models(force_refresh=force_refresh)
+    free_models = [m for m in models if _is_free(m[5])]
     if not free_models:
         return None
-    free_models.sort(key=lambda x: x[6], reverse=True)
+    free_models.sort(key=lambda x: (-x[6], x[1]))
     provider, model_id, name, size, mtype, cost, score = free_models[0]
     return {
         "provider": provider,
@@ -288,4 +660,5 @@ def get_most_available_model():
         "full_id": f"{provider}/{model_id}",
         "name": name,
         "score": score,
+        "cost": cost,
     }

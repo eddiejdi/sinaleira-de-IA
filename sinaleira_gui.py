@@ -2,12 +2,15 @@
 """
 Sinaleira de IA - GUI (janela tkinter)
 Executado em processo separado para nao conflitar com o icone da bandeja.
+A lista de modelos e consultada online na API do OpenCode.
 """
 import tkinter as tk
 from tkinter import ttk, messagebox
 
 from sinaleira_data import (
-    MODELS,
+    load_models,
+    get_models_status,
+    get_groups,
     get_current_default,
     set_default_model,
     copy_to_clipboard,
@@ -20,6 +23,9 @@ class ModelWindow:
     def __init__(self, root):
         self.root = root
         self.sort_reverse = True
+        self.models = []
+        self.all_items = []
+        self.source_text = ""
         self.setup_window()
         self.build_ui()
 
@@ -54,13 +60,11 @@ class ModelWindow:
 
         ttk.Label(toolbar, text="Filtro:").pack(side=tk.LEFT, padx=(20, 5))
         self.filter_var = tk.StringVar(value="Todos")
-        filter_combo = ttk.Combobox(
+        self.filter_combo = ttk.Combobox(
             toolbar, textvariable=self.filter_var, width=28, state="readonly",
-            values=["Todos", "NVIDIA Direct", "OpenRouter (OpenAI)", "OpenRouter (Google)",
-                    "OpenRouter (XAI)", "OpenRouter (NVIDIA)", "OpenRouter (Other)",
-                    "OpenCode Proxy", "GitHub Copilot", "OpenCode Go", "OpenRouter (Free)"])
-        filter_combo.pack(side=tk.LEFT, padx=5)
-        filter_combo.bind("<<ComboboxSelected>>", lambda e: self.apply_filter())
+            values=["Todos"])
+        self.filter_combo.pack(side=tk.LEFT, padx=5)
+        self.filter_combo.bind("<<ComboboxSelected>>", lambda e: self.apply_filter())
 
         ttk.Button(toolbar, text="🔄 Atualizar", command=self.refresh).pack(side=tk.RIGHT, padx=5)
         ttk.Button(toolbar, text="❌ Fechar", command=self.on_close).pack(side=tk.RIGHT, padx=5)
@@ -94,93 +98,88 @@ class ModelWindow:
         self.tree.bind("<Button-3>", self.show_context_menu)
         self.tree.bind("<Double-1>", lambda e: self.copy_model_id())
 
-        self.status_var = tk.StringVar(value="Pronto")
+        self.status_var = tk.StringVar(value="Carregando modelos...")
         status_bar = ttk.Label(self.root, textvariable=self.status_var, relief=tk.SUNKEN, anchor=tk.W, padding=5)
         status_bar.pack(fill=tk.X, side=tk.BOTTOM, padx=10, pady=(0, 10))
 
-        self.all_items = []
         self.populate_tree()
 
-    def populate_tree(self):
-        self.tree.delete(*self.tree.get_children())
-        self.all_items = []
-        current_default = get_current_default()
+    def populate_tree(self, force_refresh=False):
+        self.root.configure(cursor="watch")
+        self.status_var.set("Consultando modelos no OpenCode...")
+        self.root.update_idletasks()
 
-        for i, (provider, model_id, name, size, mtype, cost, score) in enumerate(MODELS, 1):
+        try:
+            self.models = load_models(force_refresh=force_refresh)
+        finally:
+            self.root.configure(cursor="")
+
+        self.all_items = []
+        for provider, model_id, name, size, mtype, cost, score in self.models:
+            self.all_items.append({
+                'provider': provider, 'model_id': model_id, 'name': name,
+                'size': size, 'type': mtype, 'cost': cost, 'score': score,
+                'group': get_provider_group(provider, model_id),
+            })
+
+        groups = get_groups(self.models)
+        self.filter_combo.configure(values=["Todos"] + groups)
+        if self.filter_var.get() not in (["Todos"] + groups):
+            self.filter_var.set("Todos")
+
+        status = get_models_status()
+        source = status.get("source")
+        if source == "online":
+            self.source_text = f"Fonte: online ({status.get('count', 0)} modelos)"
+        elif source == "cache":
+            self.source_text = f"Fonte: cache local ({status.get('count', 0)} modelos)"
+        else:
+            self.source_text = f"Fonte: lista embutida ({status.get('count', 0)} modelos)"
+            if status.get("error"):
+                self.source_text += f" - {status['error']}"
+
+        self.apply_filter()
+
+    def _tag_for_score(self, score):
+        if score >= 80:
+            return "high"
+        if score >= 60:
+            return "medium"
+        if score >= 40:
+            return "low"
+        return "verylow"
+
+    def apply_filter(self):
+        filter_val = self.filter_var.get()
+        self.tree.delete(*self.tree.get_children())
+        current_default = get_current_default()
+        visible = 0
+
+        for item_data in self.all_items:
+            if filter_val != "Todos" and filter_val != item_data['group']:
+                continue
+
+            visible += 1
+            provider, model_id = item_data['provider'], item_data['model_id']
+            score = item_data['score']
             bar_len = score // 5
             bar = "█" * bar_len + "░" * (20 - bar_len)
             is_default = "✓" if current_default == f"{provider}/{model_id}" else ""
+            tag = self._tag_for_score(score)
 
-            if score >= 80:
-                tag = "high"
-            elif score >= 60:
-                tag = "medium"
-            elif score >= 40:
-                tag = "low"
-            else:
-                tag = "verylow"
-
-            free_tag = " ✓ FREE" if "FREE" in cost else ""
-            display_cost = cost + free_tag
-            provider_group = get_provider_group(provider, model_id)
-
-            item_id = self.tree.insert("", tk.END, values=(
-                i, provider, name, size, mtype, display_cost, f"{bar} {score}/100", is_default
-            ), tags=(tag, model_id, provider, provider_group))
-
-            self.all_items.append({
-                'id': item_id, 'provider': provider, 'model_id': model_id,
-                'name': name, 'group': provider_group, 'score': score,
-            })
+            self.tree.insert("", tk.END, values=(
+                visible, provider, item_data['name'], item_data['size'],
+                item_data['type'], item_data['cost'], f"{bar} {score}/100", is_default
+            ), tags=(tag, model_id, provider, item_data['group']))
 
         self.tree.tag_configure("high", background="#E8F5E9")
         self.tree.tag_configure("medium", background="#FFF3E0")
         self.tree.tag_configure("low", background="#FBE9E7")
         self.tree.tag_configure("verylow", background="#FCE4EC")
 
-        self.apply_filter()
         self.status_var.set(
-            f"Total: {len(MODELS)} modelos | Verde=Alta | Amarelo=Média | Vermelho=Baixa | "
-            f"Duplo clique=Copiar ID | Clique direito=Definir Padrão")
-
-    def apply_filter(self):
-        filter_val = self.filter_var.get()
-        self.tree.delete(*self.tree.get_children())
-        visible = 0
-        current_default = get_current_default()
-
-        for item_data in self.all_items:
-            if filter_val == "Todos" or filter_val == item_data['group']:
-                visible += 1
-                provider, model_id = item_data['provider'], item_data['model_id']
-                name, size = item_data['name'], ""
-                mtype, cost, score = "", "", item_data['score']
-                for m in MODELS:
-                    if m[0] == provider and m[1] == model_id:
-                        _, _, name, size, mtype, cost, score = m
-                        break
-
-                bar_len = score // 5
-                bar = "█" * bar_len + "░" * (20 - bar_len)
-                is_default = "✓" if current_default == f"{provider}/{model_id}" else ""
-
-                if score >= 80:
-                    tag = "high"
-                elif score >= 60:
-                    tag = "medium"
-                elif score >= 40:
-                    tag = "low"
-                else:
-                    tag = "verylow"
-
-                free_tag = " ✓ FREE" if "FREE" in cost else ""
-                display_cost = cost + free_tag
-
-                self.tree.insert("", tk.END, values=(
-                    visible, provider, name, size, mtype, display_cost, f"{bar} {score}/100", is_default
-                ), tags=(tag, model_id, provider, item_data['group']))
-
-        self.status_var.set(f"Mostrando: {visible} / {len(MODELS)} modelos | Filtro: {filter_val}")
+            f"Mostrando: {visible} / {len(self.all_items)} modelos | Filtro: {filter_val} | "
+            f"{self.source_text} | Duplo clique=Copiar ID | Clique direito=Definir Padrão")
 
     def sort_by_column(self, col):
         if col == "Estabilidade":
@@ -202,29 +201,34 @@ class ModelWindow:
 
     def copy_best(self):
         """Copy the most stable FREE model ID"""
-        best = get_most_available_model()
+        self.status_var.set("Consultando modelo mais disponível...")
+        self.root.update_idletasks()
+        best = get_most_available_model(force_refresh=True)
         if best:
             copy_to_clipboard(best["full_id"])
             self.status_var.set(f"Copiado (melhor FREE): {best['full_id']}  [{best['name']} {best['score']}/100]")
 
-    def copy_model_id(self):
+    def _selected(self):
         selection = self.tree.selection()
-        if selection:
-            item = self.tree.item(selection[0])
-            tags = item['tags']
-            model_id = tags[1] if len(tags) > 1 else ""
-            provider = tags[2] if len(tags) > 2 else ""
+        if not selection:
+            return None
+        tags = self.tree.item(selection[0])['tags']
+        if len(tags) < 3:
+            return None
+        return tags[2], tags[1]  # provider, model_id
+
+    def copy_model_id(self):
+        selected = self._selected()
+        if selected:
+            provider, model_id = selected
             full_id = f"{provider}/{model_id}"
             copy_to_clipboard(full_id)
             self.status_var.set(f"Copiado: {full_id}")
 
     def set_as_default(self):
-        selection = self.tree.selection()
-        if selection:
-            item = self.tree.item(selection[0])
-            tags = item['tags']
-            model_id = tags[1] if len(tags) > 1 else ""
-            provider = tags[2] if len(tags) > 2 else ""
+        selected = self._selected()
+        if selected:
+            provider, model_id = selected
             success, msg = set_default_model(provider, model_id)
             if success:
                 self.status_var.set(msg)
@@ -234,16 +238,13 @@ class ModelWindow:
                 messagebox.showerror("Erro", msg, parent=self.root)
 
     def show_details(self):
-        selection = self.tree.selection()
-        if not selection:
+        selected = self._selected()
+        if not selected:
             return
-        item = self.tree.item(selection[0])
-        tags = item['tags']
-        model_id = tags[1] if len(tags) > 1 else ""
-        provider = tags[2] if len(tags) > 2 else ""
+        provider, model_id = selected
 
         model_data = None
-        for m in MODELS:
+        for m in self.models:
             if m[0] == provider and m[1] == model_id:
                 model_data = m
                 break
@@ -281,8 +282,7 @@ class ModelWindow:
         ttk.Button(btn_frame, text="Fechar", command=detail_win.destroy).pack(side=tk.LEFT, padx=5)
 
     def refresh(self):
-        self.populate_tree()
-        self.status_var.set("Atualizado")
+        self.populate_tree(force_refresh=True)
 
     def on_close(self):
         self.root.destroy()
