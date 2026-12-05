@@ -63,8 +63,14 @@ MODELS = [
     ("openrouter", "nvidia/nemotron-3-nano-30b-a3b", "Nemotron 3 Nano", "30B", "Chat", "PAID $0.06/$0.24 per 1M", 60),
     ("openrouter", "nvidia/nemotron-3.5-ultra", "Nemotron 3.5 Ultra", "?", "Chat", "PAID (tiered)", 55),
 
-    # ===== OPENAI via GITHUB COPILOT =====
-    ("github-copilot", "gpt-5.3-codex", "GPT-5.3 Codex (Copilot)", "?", "Code", "FREE (with Copilot)", 70),
+    # ===== GITHUB COPILOT (incluido na assinatura) =====
+    ("github-copilot", "claude-opus-4.8", "Claude Opus 4.8 (Copilot)", "?", "Chat", "FREE (com Copilot)", 86),
+    ("github-copilot", "gpt-5.3-codex", "GPT-5.3 Codex (Copilot)", "?", "Code", "FREE (com Copilot)", 85),
+    ("github-copilot", "claude-sonnet-4.6", "Claude Sonnet 4.6 (Copilot)", "?", "Chat", "FREE (com Copilot)", 84),
+    ("github-copilot", "claude-haiku-4.5", "Claude Haiku 4.5 (Copilot)", "?", "Chat", "FREE (com Copilot)", 82),
+    ("github-copilot", "mai-code-2", "MAI Code 2 (Copilot)", "?", "Code", "FREE (com Copilot)", 78),
+    ("github-copilot", "mai-code-2-flash", "MAI Code 2 Flash (Copilot)", "?", "Code", "FREE (com Copilot)", 76),
+    ("github-copilot", "auto", "Auto (Copilot)", "?", "Chat", "FREE (com Copilot)", 74),
 
     # ===== OPENAI via OPENCODE-GO =====
     ("opencode-go", "gpt-6-luna", "GPT-6 Luna (opencode-go)", "?", "Chat", "PAID $0.10/$0.50 per 1M", 75),
