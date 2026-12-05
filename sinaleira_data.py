@@ -768,12 +768,33 @@ def get_most_available_model(force_refresh=False):
     }
 
 
+# Fine-tunes de nicho que nao servem para uso geral do Hermes (regex, case-insensitive).
+NICHE_MODEL_PATTERNS = re.compile(
+    r"persona|trailer3d|trading|sentiment|laya|whisper|embed|moondream|vision|rerank|guard|safety|coder-trailer",
+    re.IGNORECASE,
+)
+# Familias generalistas preferidas (ordem de preferencia por peso).
+GENERALIST_HINTS = ("llama", "qwen", "gemma", "mistral", "phi", "deepseek", "mixtral", "command-r")
+
+
+def _generalist_rank(provider, model_id):
+    """0 = fine-tune de nicho (evitar); quanto maior, mais generalista preferido."""
+    name = model_id.lower()
+    if NICHE_MODEL_PATTERNS.search(name):
+        return 0
+    for i, hint in enumerate(GENERALIST_HINTS):
+        if hint in name:
+            return len(GENERALIST_HINTS) - i + 1
+    return 1  # desconhecido, mas nao e de nicho
+
+
 def get_best_openai_usable(force_refresh=False, prefer_local=False):
     """Melhor modelo FREE que o Hermes (e qualquer cliente OpenAI-compatible)
     consegue consumir: retorna base_url + api_key + model do provedor real.
 
     Exclui Copilot (OAuth preso ao OpenCode) e o proxy 'opencode'.
-    prefer_local=True prioriza Ollama local antes de provedores de nuvem.
+    Despreza fine-tunes de nicho (persona/trading/trailer3d...) e prefere
+    familias generalistas. prefer_local prioriza Ollama local.
     """
     models = load_models(force_refresh=force_refresh)
     candidates = []
@@ -786,18 +807,22 @@ def get_best_openai_usable(force_refresh=False, prefer_local=False):
         # consumivel de verdade: precisa de chave, exceto provedores locais (ollama) que dispensam
         if not meta.get("api_key") and provider != "ollama":
             continue
-        candidates.append((provider, model_id, name, cost, score, meta))
+        gen = _generalist_rank(provider, model_id)
+        candidates.append((provider, model_id, name, cost, score, meta, gen))
 
-    if not candidates:
+    # descarta fine-tunes de nicho quando houver qualquer generalista disponivel
+    generalists = [c for c in candidates if c[6] > 0]
+    pool = generalists or candidates
+    if not pool:
         return None
 
     def rank(item):
-        provider, _mid, _name, _cost, score, _meta = item
+        provider, _mid, _name, _cost, score, _meta, gen = item
         local_bonus = 1 if (prefer_local and provider == "ollama") else 0
-        return (-local_bonus, -score, provider)
+        return (-local_bonus, -gen, -score, provider)
 
-    candidates.sort(key=rank)
-    provider, model_id, name, cost, score, meta = candidates[0]
+    pool.sort(key=rank)
+    provider, model_id, name, cost, score, meta, gen = pool[0]
     return {
         "provider": provider,
         "model_id": model_id,
