@@ -1,0 +1,36 @@
+# Changelog
+
+Histórico de commits do repositório `eddiejdi/sinaleira-de-IA`.
+
+| Commit | Data | Descrição |
+|--------|------|-----------|
+| `0991846` | 2026-12-05 | Health-check: OK = HTTP 200 + `choices` (reasoning volta `content` vazio); exclui roteadores `auto` (podem cair em modelo pago) |
+| `c167ead` | 2026-12-05 | `check=1` no `/best?usable=openai`: teste de inferência real, pula 429/erros e cai para o próximo candidato |
+| `3958562` | 2026-12-05 | `chmod 600` no `config.yaml` do Hermes após escrever a `api_key` do provedor |
+| `202582e` | 2026-12-05 | Hook `ExecStartPre` no `hermes-gateway` → modelo vem do `/best` localhost (`scope=cloud`) |
+| `dac306a` | 2026-12-05 | `scope=cloud\|local\|any` no `/best?usable=openai`; sync do Hermes passa a `scope=cloud` (não disputa GPU local) |
+| `93e8765` | 2026-12-05 | Timeout de 90 s no restart do sync; `TimeoutExpired` tratado como sucesso (startup lento do Hermes) |
+| `b4399f9` | 2026-12-05 | `hermes-model-sync`: aponta o Hermes para `/best?usable=openai` (script + timer de user unit) |
+| `bac3507` | 2026-12-05 | Curadoria generalista no `/best?usable=openai` |
+| `0e9a746` | 2026-12-05 | `/best?usable=openai` devolve `base_url` + `api_key` + `model` para clientes OpenAI-compatible |
+| `23c85a0` | 2026-12-05 | Envia `types=chat` em `/api/model` (OpenCode 2.x devolvia vazio sem isso) |
+| `11e9f60` | 2026-12-05 | Endpoint HTTP (`/best`, `/models`, `/health`) + deploy no homelab via systemd |
+| `84bbe45` | 2026-12-05 | GUI: ajusta largura da janela/colunas para exibir a coluna “Em Uso” |
+| `3323046` | 2026-12-05 | GUI: destaca em azul os modelos em uso agora |
+| `60d228f` | 2026-12-05 | Consulta **online** dos modelos na API do OpenCode (substitui hardcode) |
+| `a7a26e0` | 2026-12-05 | Adiciona os modelos do GitHub Copilot; CLI passa a usar `sinaleira_data` (fonte única) |
+| `46c1bc8` | 2026-12-05 | Separa tray (pystray) da GUI (tkinter) em processos distintos |
+| `348daa5` | 2026-12-05 | Menu do ícone com “Copiar Mais Disponível” e “Fechar”; comando `best` na CLI |
+| `92bf698` | 2026-12-05 | Duplo clique copia o ID do modelo; clique direito define o padrão |
+| `984d6a2` | 2026-12-05 | Licença MIT |
+| `4b6c8b7` | 2026-12-05 | Versão inicial: tray + GUI + CLI |
+
+## Marcos
+
+- **v0.1 — bandeja**: ícone, janela, lista fixa, cópia e modelo padrão.
+- **v0.2 — catálogo online**: consulta à API do OpenCode, cache, fallback embutido,
+  coluna “Em Uso”, filtro por provedor.
+- **v0.3 — serviço HTTP**: `/best`, `/models`, `/health`, deploy systemd no homelab.
+- **v0.4 — integração Hermes**: `/best?usable=openai` (com chave real), scopes,
+  health-check de inferência, hook `ExecStartPre` + timer, fallback local na 1050.
+- **v0.5 — documentação**: esta wiki (fonte em `docs/wiki/`, publicada via Wiki.js).
