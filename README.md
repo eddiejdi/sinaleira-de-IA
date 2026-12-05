@@ -2,6 +2,10 @@
 
 Aplicativo de system tray que mostra todos os modelos de IA disponíveis no OpenCode API, ordenados por estabilidade.
 
+> 📖 **Documentação completa (wiki):** https://wiki.rpa4all.com/pt/code/sinaleira-de-IA
+> — arquitetura, API HTTP, integração com o Hermes, deploy no homelab, troubleshooting e decisões.
+> A fonte das páginas fica em [`docs/wiki/`](docs/wiki/).
+
 ## ✨ Recursos
 
 - **Ícone na system tray** (bandeja do sistema)
