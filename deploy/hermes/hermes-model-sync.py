@@ -12,7 +12,8 @@ Idempotente: nao reescreve nem reinicia nada se o modelo ja for o atual.
 Variaveis de ambiente:
   SINALEIRA_URL      (default http://127.0.0.1:8766)
   HERMES_CONFIG      (default ~/.hermes/config.yaml)
-  HERMES_PREFER_LOCAL (1 para priorizar Ollama; default 1)
+  HERMES_SCOPE       (cloud|local|any; default cloud = so nuvem, nao disputa GPU local)
+  HERMES_PREFER_LOCAL (1 para priorizar Ollama; default 0)
   HERMES_SERVICE     (default hermes-gateway.service, user unit)
   SINALEIRA_TOKEN    (opcional, Bearer)
 """
@@ -29,7 +30,10 @@ from pathlib import Path
 
 SINALEIRA_URL = os.environ.get("SINALEIRA_URL", "http://127.0.0.1:8766").rstrip("/")
 HERMES_CONFIG = Path(os.environ.get("HERMES_CONFIG", str(Path.home() / ".hermes" / "config.yaml")))
-PREFER_LOCAL = os.environ.get("HERMES_PREFER_LOCAL", "1") in ("1", "true", "yes")
+PREFER_LOCAL = os.environ.get("HERMES_PREFER_LOCAL", "0") in ("1", "true", "yes")
+SCOPE = os.environ.get("HERMES_SCOPE", "cloud").lower()
+if SCOPE not in ("cloud", "local", "any"):
+    SCOPE = "cloud"
 HERMES_SERVICE = os.environ.get("HERMES_SERVICE", "hermes-gateway.service")
 TOKEN = os.environ.get("SINALEIRA_TOKEN", "").strip()
 
@@ -39,7 +43,7 @@ def log(msg):
 
 
 def fetch_best():
-    url = f"{SINALEIRA_URL}/best?usable=openai"
+    url = f"{SINALEIRA_URL}/best?usable=openai&scope={SCOPE}"
     if PREFER_LOCAL:
         url += "&prefer_local=1"
     req = urllib.request.Request(url)

@@ -5,5 +5,5 @@ After=network-online.target sinaleira.service
 [Service]
 Type=oneshot
 Environment=SINALEIRA_URL=http://127.0.0.1:8766
-Environment=HERMES_PREFER_LOCAL=1
+Environment=HERMES_SCOPE=cloud
 ExecStart=/usr/bin/python3 %h/.local/bin/hermes-model-sync.py

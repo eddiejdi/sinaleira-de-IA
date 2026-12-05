@@ -788,18 +788,23 @@ def _generalist_rank(provider, model_id):
     return 1  # desconhecido, mas nao e de nicho
 
 
-def get_best_openai_usable(force_refresh=False, prefer_local=False):
+def get_best_openai_usable(force_refresh=False, prefer_local=False, scope="any"):
     """Melhor modelo FREE que o Hermes (e qualquer cliente OpenAI-compatible)
     consegue consumir: retorna base_url + api_key + model do provedor real.
 
     Exclui Copilot (OAuth preso ao OpenCode) e o proxy 'opencode'.
-    Despreza fine-tunes de nicho (persona/trading/trailer3d...) e prefere
-    familias generalistas. prefer_local prioriza Ollama local.
+    Despreza fine-tunes de nicho e prefere familias generalistas.
+    scope: "any" (default) | "cloud" (so nuvem, nunca ollama) | "local" (so ollama).
+    prefer_local prioriza Ollama local (ignorado quando scope="cloud").
     """
     models = load_models(force_refresh=force_refresh)
     candidates = []
     for provider, model_id, name, size, mtype, cost, score in models:
         if not _is_free(cost):
+            continue
+        if scope == "cloud" and provider == "ollama":
+            continue
+        if scope == "local" and provider != "ollama":
             continue
         meta = _openai_meta.get(f"{provider}/{model_id}")
         if not meta or not meta.get("base_url"):
@@ -818,7 +823,7 @@ def get_best_openai_usable(force_refresh=False, prefer_local=False):
 
     def rank(item):
         provider, _mid, _name, _cost, score, _meta, gen = item
-        local_bonus = 1 if (prefer_local and provider == "ollama") else 0
+        local_bonus = 1 if (prefer_local and provider == "ollama" and scope != "cloud") else 0
         return (-local_bonus, -gen, -score, provider)
 
     pool.sort(key=rank)

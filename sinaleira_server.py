@@ -153,7 +153,7 @@ class SinaleiraHandler(BaseHTTPRequestHandler):
                     "/best": "modelo FREE mais estavel (JSON)",
                     "/best?format=text": "apenas o ID provider/model",
                     "/best?provider=<id>": "melhor FREE de um provedor",
-                    "/best?usable=openai": "melhor FREE consumivel por cliente OpenAI-compatible (base_url+api_key+model); use prefer_local=1 p/ priorizar Ollama",
+                    "/best?usable=openai": "melhor FREE consumivel por cliente OpenAI-compatible (base_url+api_key+model); scope=cloud (so nuvem) | local (so ollama) | any (default); prefer_local=1 p/ priorizar Ollama",
                     "/models": "lista completa (use ?free=1&limit=N&format=text)",
                     "/health": "status do servico",
                 },
@@ -167,11 +167,14 @@ class SinaleiraHandler(BaseHTTPRequestHandler):
             fmt = (query.get("format") or ["json"])[0].lower()
             usable = (query.get("usable") or [""])[0].lower()
             prefer_local = (query.get("prefer_local") or ["0"])[0] in ("1", "true", "yes")
+            scope = (query.get("scope") or ["any"])[0].lower()
+            if scope not in ("any", "cloud", "local"):
+                scope = "any"
 
             # usable=openai: so modelos que um cliente OpenAI-compatible (Hermes)
             # consegue consumir, com base_url + api_key + model do provedor real.
             if usable == "openai":
-                best = get_best_openai_usable(force_refresh=refresh, prefer_local=prefer_local)
+                best = get_best_openai_usable(force_refresh=refresh, prefer_local=prefer_local, scope=scope)
                 if not best:
                     self._send_json({"error": "no_openai_usable_model"}, status=404)
                     return
