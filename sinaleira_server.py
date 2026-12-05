@@ -33,6 +33,7 @@ from sinaleira_data import (
     get_models_status,
     get_provider_group,
     get_most_available_model,
+    get_best_openai_usable,
 )
 
 DEFAULT_HOST = "0.0.0.0"
@@ -152,6 +153,7 @@ class SinaleiraHandler(BaseHTTPRequestHandler):
                     "/best": "modelo FREE mais estavel (JSON)",
                     "/best?format=text": "apenas o ID provider/model",
                     "/best?provider=<id>": "melhor FREE de um provedor",
+                    "/best?usable=openai": "melhor FREE consumivel por cliente OpenAI-compatible (base_url+api_key+model); use prefer_local=1 p/ priorizar Ollama",
                     "/models": "lista completa (use ?free=1&limit=N&format=text)",
                     "/health": "status do servico",
                 },
@@ -163,6 +165,31 @@ class SinaleiraHandler(BaseHTTPRequestHandler):
             provider = (query.get("provider") or [None])[0]
             refresh = (query.get("refresh") or ["0"])[0] in ("1", "true", "yes")
             fmt = (query.get("format") or ["json"])[0].lower()
+            usable = (query.get("usable") or [""])[0].lower()
+            prefer_local = (query.get("prefer_local") or ["0"])[0] in ("1", "true", "yes")
+
+            # usable=openai: so modelos que um cliente OpenAI-compatible (Hermes)
+            # consegue consumir, com base_url + api_key + model do provedor real.
+            if usable == "openai":
+                best = get_best_openai_usable(force_refresh=refresh, prefer_local=prefer_local)
+                if not best:
+                    self._send_json({"error": "no_openai_usable_model"}, status=404)
+                    return
+                if fmt == "text":
+                    self._send_text(best["full_id"])
+                    return
+                status = get_models_status()
+                self._send_json({
+                    "model": best,
+                    "openai": {
+                        "base_url": best["base_url"],
+                        "api_key": best["api_key"],
+                        "model": best["model"],
+                    },
+                    "source": status.get("source"),
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                })
+                return
 
             best = _pick_best(provider=provider, refresh=refresh)
             if not best:

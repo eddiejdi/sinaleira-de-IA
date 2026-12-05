@@ -159,6 +159,30 @@ _models_cache_time = 0.0
 _last_source = None
 _last_error = None
 _last_fetch_url = None
+# metadados OpenAI-compatible por "provider/model_id": {base_url, model, api_key_ref, provider}
+_openai_meta = {}
+
+
+# Providers cujos modelos tem endpoint OpenAI-compatible reutilizavel fora do OpenCode.
+# Copilot (OAuth) e opencode proxy nao entram: a credencial fica presa ao OpenCode.
+OPENAI_USABLE_PROVIDERS = {"openrouter", "ollama", "nvidia", "google", "opencode-go"}
+
+
+def _load_auth_keys():
+    """Le as chaves de API do auth.json do OpenCode (provider -> key)."""
+    keys = {}
+    for path in (
+        Path.home() / ".local" / "share" / "opencode" / "auth.json",
+        Path.home() / ".config" / "opencode" / "auth.json",
+    ):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        for provider, entry in data.items():
+            if isinstance(entry, dict) and entry.get("type") == "api" and entry.get("key"):
+                keys.setdefault(provider, entry["key"])
+    return keys
 
 
 def _cache_file():
@@ -331,6 +355,8 @@ def _stability(model, provider, cost_label):
 def _parse_models(raw_models):
     parsed = []
     seen = set()
+    auth_keys = _load_auth_keys()
+    meta = {}
     for model in raw_models:
         provider = model.get("providerID")
         # API nova usa "modelID"; versoes antigas (ex.: OpenCode 1.x) usam "api.id"/"id"
@@ -350,6 +376,21 @@ def _parse_models(raw_models):
         cost = _cost_label(model, provider)
         score = _stability(model, provider, cost)
         parsed.append((provider, model_id, name, size, mtype, cost, score))
+
+        # metadados para consumo OpenAI-compatible (Hermes etc.)
+        if provider in OPENAI_USABLE_PROVIDERS:
+            settings = model.get("settings") or {}
+            base_url = settings.get("baseURL")
+            if base_url:
+                meta[f"{provider}/{model_id}"] = {
+                    "provider": provider,
+                    "model": model_id,
+                    "base_url": base_url,
+                    "api_key": auth_keys.get(provider) or settings.get("apiKey") or "",
+                }
+
+    _openai_meta.clear()
+    _openai_meta.update(meta)
 
     def sort_key(item):
         provider, model_id, name, _size, _mtype, cost, score = item
@@ -724,4 +765,47 @@ def get_most_available_model(force_refresh=False):
         "name": name,
         "score": score,
         "cost": cost,
+    }
+
+
+def get_best_openai_usable(force_refresh=False, prefer_local=False):
+    """Melhor modelo FREE que o Hermes (e qualquer cliente OpenAI-compatible)
+    consegue consumir: retorna base_url + api_key + model do provedor real.
+
+    Exclui Copilot (OAuth preso ao OpenCode) e o proxy 'opencode'.
+    prefer_local=True prioriza Ollama local antes de provedores de nuvem.
+    """
+    models = load_models(force_refresh=force_refresh)
+    candidates = []
+    for provider, model_id, name, size, mtype, cost, score in models:
+        if not _is_free(cost):
+            continue
+        meta = _openai_meta.get(f"{provider}/{model_id}")
+        if not meta or not meta.get("base_url"):
+            continue
+        # consumivel de verdade: precisa de chave, exceto provedores locais (ollama) que dispensam
+        if not meta.get("api_key") and provider != "ollama":
+            continue
+        candidates.append((provider, model_id, name, cost, score, meta))
+
+    if not candidates:
+        return None
+
+    def rank(item):
+        provider, _mid, _name, _cost, score, _meta = item
+        local_bonus = 1 if (prefer_local and provider == "ollama") else 0
+        return (-local_bonus, -score, provider)
+
+    candidates.sort(key=rank)
+    provider, model_id, name, cost, score, meta = candidates[0]
+    return {
+        "provider": provider,
+        "model_id": model_id,
+        "full_id": f"{provider}/{model_id}",
+        "name": name,
+        "score": score,
+        "cost": cost,
+        "base_url": meta["base_url"],
+        "api_key": meta.get("api_key", ""),
+        "model": meta["model"],
     }
