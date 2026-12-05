@@ -183,6 +183,8 @@ def main():
     else:
         new = remove_key(new, "api_key")  # modelo local: nao deixa chave de nuvem antiga
     HERMES_CONFIG.write_text(new, encoding="utf-8")
+    # o config passa a conter a api_key do provedor: restringe permissoes
+    os.chmod(HERMES_CONFIG, 0o600)
 
     if restart_service():
         log(f"hermes reiniciado com modelo {model}")
