@@ -376,7 +376,8 @@ def _fetch_from_api():
 
     last_error = None
     for directory in directories:
-        url = f"{base}/api/model?{urlencode({'location[directory]': directory})}"
+        # types=chat: no OpenCode 2.x o /api/model so devolve dados com esse filtro
+        url = f"{base}/api/model?{urlencode({'location[directory]': directory, 'types': 'chat'})}"
         try:
             payload = _http_get_json(url, user, password)
         except Exception as exc:
