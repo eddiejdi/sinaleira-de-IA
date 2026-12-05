@@ -24,6 +24,8 @@ import os
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -34,6 +36,7 @@ from sinaleira_data import (
     get_provider_group,
     get_most_available_model,
     get_best_openai_usable,
+    get_openai_usable_candidates,
 )
 
 DEFAULT_HOST = "0.0.0.0"
@@ -87,6 +90,48 @@ def _pick_best(provider=None, refresh=False):
         return None
     free.sort(key=lambda x: (-x[6], x[1]))
     return _model_dict(free[0])
+
+
+def _health_check_openai(candidate, timeout=12):
+    """Ping minimo de inference. Retorna (ok, detalhe)."""
+    url = candidate["base_url"].rstrip("/") + "/chat/completions"
+    payload = json.dumps({
+        "model": candidate["model"],
+        "messages": [{"role": "user", "content": "ping"}],
+        "max_tokens": 5,
+        "stream": False,
+    }).encode("utf-8")
+    req = urllib.request.Request(url, data=payload, method="POST")
+    req.add_header("Content-Type", "application/json")
+    if candidate.get("api_key"):
+        req.add_header("Authorization", f"Bearer {candidate['api_key']}")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        content = ((body.get("choices") or [{}])[0].get("message") or {}).get("content")
+        if content is not None:
+            return True, "ok"
+        return False, f"resposta inesperada: {str(body)[:120]}"
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = exc.read().decode("utf-8")[:160]
+        except Exception:
+            detail = str(exc)
+        return False, f"HTTP {exc.code}: {detail}"
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+
+
+def _best_openai_usable_checked(scope, refresh=False, max_tries=5):
+    """Itera candidatos e devolve o primeiro que responde de verdade (health-check)."""
+    cands = get_openai_usable_candidates(force_refresh=refresh, scope=scope)
+    tried = []
+    for cand in cands[:max_tries]:
+        ok, detail = _health_check_openai(cand)
+        tried.append({"full_id": cand["full_id"], "ok": ok, "detail": detail})
+        if ok:
+            return cand, tried
+    return None, tried
 
 
 class SinaleiraHandler(BaseHTTPRequestHandler):
@@ -153,7 +198,7 @@ class SinaleiraHandler(BaseHTTPRequestHandler):
                     "/best": "modelo FREE mais estavel (JSON)",
                     "/best?format=text": "apenas o ID provider/model",
                     "/best?provider=<id>": "melhor FREE de um provedor",
-                    "/best?usable=openai": "melhor FREE consumivel por cliente OpenAI-compatible (base_url+api_key+model); scope=cloud (so nuvem) | local (so ollama) | any (default); prefer_local=1 p/ priorizar Ollama",
+                    "/best?usable=openai": "melhor FREE consumivel por cliente OpenAI-compatible (base_url+api_key+model); scope=cloud|local|any; check=1 testa inference e cai p/ o proximo se 429/falha",
                     "/models": "lista completa (use ?free=1&limit=N&format=text)",
                     "/health": "status do servico",
                 },
@@ -174,9 +219,14 @@ class SinaleiraHandler(BaseHTTPRequestHandler):
             # usable=openai: so modelos que um cliente OpenAI-compatible (Hermes)
             # consegue consumir, com base_url + api_key + model do provedor real.
             if usable == "openai":
-                best = get_best_openai_usable(force_refresh=refresh, prefer_local=prefer_local, scope=scope)
+                check = (query.get("check") or ["0"])[0] in ("1", "true", "yes")
+                if check:
+                    best, tried = _best_openai_usable_checked(scope, refresh=refresh)
+                else:
+                    best, tried = get_best_openai_usable(
+                        force_refresh=refresh, prefer_local=prefer_local, scope=scope), None
                 if not best:
-                    self._send_json({"error": "no_openai_usable_model"}, status=404)
+                    self._send_json({"error": "no_openai_usable_model", "checks": tried}, status=404)
                     return
                 if fmt == "text":
                     self._send_text(best["full_id"])
@@ -189,6 +239,8 @@ class SinaleiraHandler(BaseHTTPRequestHandler):
                         "api_key": best["api_key"],
                         "model": best["model"],
                     },
+                    "checked": check,
+                    "checks": tried,
                     "source": status.get("source"),
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 })

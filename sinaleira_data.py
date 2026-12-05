@@ -788,6 +788,45 @@ def _generalist_rank(provider, model_id):
     return 1  # desconhecido, mas nao e de nicho
 
 
+def get_openai_usable_candidates(force_refresh=False, scope="any"):
+    """Lista ordenada de modelos FREE consumiveis via OpenAI-compatible
+    (generalistas primeiro). Cada item: dict com base_url/api_key/model."""
+    models = load_models(force_refresh=force_refresh)
+    candidates = []
+    for provider, model_id, name, size, mtype, cost, score in models:
+        if not _is_free(cost):
+            continue
+        if scope == "cloud" and provider == "ollama":
+            continue
+        if scope == "local" and provider != "ollama":
+            continue
+        meta = _openai_meta.get(f"{provider}/{model_id}")
+        if not meta or not meta.get("base_url"):
+            continue
+        # consumivel de verdade: precisa de chave, exceto provedores locais (ollama) que dispensam
+        if not meta.get("api_key") and provider != "ollama":
+            continue
+        gen = _generalist_rank(provider, model_id)
+        candidates.append({
+            "provider": provider,
+            "model_id": model_id,
+            "full_id": f"{provider}/{model_id}",
+            "name": name,
+            "score": score,
+            "cost": cost,
+            "base_url": meta["base_url"],
+            "api_key": meta.get("api_key", ""),
+            "model": meta["model"],
+            "generalist": gen,
+        })
+
+    def rank(item):
+        return (-item["generalist"], -item["score"], item["provider"])
+
+    candidates.sort(key=rank)
+    return candidates
+
+
 def get_best_openai_usable(force_refresh=False, prefer_local=False, scope="any"):
     """Melhor modelo FREE que o Hermes (e qualquer cliente OpenAI-compatible)
     consegue consumir: retorna base_url + api_key + model do provedor real.

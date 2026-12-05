@@ -34,6 +34,7 @@ PREFER_LOCAL = os.environ.get("HERMES_PREFER_LOCAL", "0") in ("1", "true", "yes"
 SCOPE = os.environ.get("HERMES_SCOPE", "cloud").lower()
 if SCOPE not in ("cloud", "local", "any"):
     SCOPE = "cloud"
+CHECK = os.environ.get("HERMES_CHECK", "1") in ("1", "true", "yes")
 HERMES_SERVICE = os.environ.get("HERMES_SERVICE", "hermes-gateway.service")
 TOKEN = os.environ.get("SINALEIRA_TOKEN", "").strip()
 
@@ -44,6 +45,8 @@ def log(msg):
 
 def fetch_best():
     url = f"{SINALEIRA_URL}/best?usable=openai&scope={SCOPE}"
+    if CHECK:
+        url += "&check=1"  # valida com inference real; pula 429/erros
     if PREFER_LOCAL:
         url += "&prefer_local=1"
     req = urllib.request.Request(url)
