@@ -1,0 +1,9 @@
+[Unit]
+Description=Hermes model sync - aponta o Hermes para o modelo free da Sinaleira (/best?usable=openai)
+After=network-online.target sinaleira.service
+
+[Service]
+Type=oneshot
+Environment=SINALEIRA_URL=http://127.0.0.1:8766
+Environment=HERMES_PREFER_LOCAL=1
+ExecStart=/usr/bin/python3 %h/.local/bin/hermes-model-sync.py

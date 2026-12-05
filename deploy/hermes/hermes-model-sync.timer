@@ -1,0 +1,10 @@
+[Unit]
+Description=Executa hermes-model-sync periodicamente (atualiza o modelo do Hermes)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
