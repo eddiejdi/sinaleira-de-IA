@@ -35,13 +35,14 @@ class ModelWindow:
 
     def setup_window(self):
         self.root.title("Sinaleira de IA - Modelos Disponíveis")
-        self.root.geometry("1100x700")
         self.root.minsize(950, 550)
 
-        self.root.update_idletasks()
-        w, h = 1100, 700
-        x = (self.root.winfo_screenwidth() // 2) - (w // 2)
-        y = (self.root.winfo_screenheight() // 2) - (h // 2)
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = self.root.winfo_screenheight()
+        w = min(1320, max(950, screen_w - 120))
+        h = min(740, max(550, screen_h - 160))
+        x = max(0, (screen_w // 2) - (w // 2))
+        y = max(0, (screen_h // 2) - (h // 2))
         self.root.geometry(f"{w}x{h}+{x}+{y}")
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -78,9 +79,9 @@ class ModelWindow:
                    "Estabilidade", "Padrão", "Em Uso")
         self.tree = ttk.Treeview(self.root, columns=columns, show="headings", selectmode="browse")
 
-        col_widths = {"#": 40, "Provedor": 140, "Modelo": 300, "Tamanho": 70,
-                      "Tipo": 120, "Custo / Saldo": 320, "Estabilidade": 130, "Padrão": 70,
-                      "Em Uso": 85}
+        col_widths = {"#": 40, "Provedor": 130, "Modelo": 260, "Tamanho": 65,
+                      "Tipo": 110, "Custo / Saldo": 245, "Estabilidade": 125, "Padrão": 58,
+                      "Em Uso": 80}
         col_anchors = {"#": tk.CENTER, "Provedor": tk.CENTER, "Modelo": tk.W, "Tamanho": tk.CENTER,
                        "Tipo": tk.CENTER, "Custo / Saldo": tk.W, "Estabilidade": tk.CENTER,
                        "Padrão": tk.CENTER, "Em Uso": tk.CENTER}
