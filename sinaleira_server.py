@@ -93,7 +93,9 @@ def _pick_best(provider=None, refresh=False):
 
 
 def _health_check_openai(candidate, timeout=12):
-    """Ping minimo de inference. Retorna (ok, detalhe)."""
+    """Ping minimo de inference. Retorna (ok, detalhe).
+    OK = HTTP 200 com choices (models reasoning podem voltar content vazio
+    com max_tokens baixo - ainda assim o modelo respondeu)."""
     url = candidate["base_url"].rstrip("/") + "/chat/completions"
     payload = json.dumps({
         "model": candidate["model"],
@@ -108,8 +110,7 @@ def _health_check_openai(candidate, timeout=12):
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             body = json.loads(resp.read().decode("utf-8"))
-        content = ((body.get("choices") or [{}])[0].get("message") or {}).get("content")
-        if content is not None:
+        if isinstance(body, dict) and body.get("choices"):
             return True, "ok"
         return False, f"resposta inesperada: {str(body)[:120]}"
     except urllib.error.HTTPError as exc:

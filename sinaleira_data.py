@@ -803,6 +803,9 @@ def get_openai_usable_candidates(force_refresh=False, scope="any"):
         meta = _openai_meta.get(f"{provider}/{model_id}")
         if not meta or not meta.get("base_url"):
             continue
+        # roteadores dinamicos ("auto") podem cair em modelo PAGO: exclui
+        if re.search(r"(^|/)(auto|router)(:|$|\.)", model_id.lower()):
+            continue
         # consumivel de verdade: precisa de chave, exceto provedores locais (ollama) que dispensam
         if not meta.get("api_key") and provider != "ollama":
             continue
