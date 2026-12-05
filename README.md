@@ -13,6 +13,7 @@ Aplicativo de system tray que mostra todos os modelos de IA disponíveis no Open
 - **Indicação FREE/PAID** de cada modelo
 - **Definir modelo padrão** no OpenCode
 - **Copiar ID do modelo** para clipboard
+- **Endpoint HTTP** (`/best`, `/models`, `/health`) para o homelab/agentes sempre usarem o modelo FREE mais estável (corrige erro 402)
 - **Cross-platform**: Windows, Linux, macOS
 
 ## 📡 Fonte dos dados (online)
@@ -133,6 +134,56 @@ python3 sinaleira_cli.py groups
 
 # Definir modelo padrão
 python3 sinaleira_cli.py set nvidia nvidia/nemotron-3-ultra-550b-a55b
+
+# Subir o endpoint HTTP (para o homelab/agentes consultarem)
+python3 sinaleira_cli.py serve
+```
+
+## 🌐 Endpoint HTTP (homelab / agentes)
+
+Para outras máquinas descobrirem sempre o modelo **FREE mais estável** (evitando
+erro **402** de provedores pagos), o app expõe um servidor HTTP:
+
+```bash
+python3 sinaleira_server.py          # ou: python3 sinaleira_cli.py serve
+```
+
+Rotas:
+
+| Rota | Descrição |
+|------|-----------|
+| `GET /health` | status do serviço (sem token) |
+| `GET /best` | modelo FREE mais estável (JSON, inclui `opencode.provider`/`model`) |
+| `GET /best?format=text` | só o ID `provider/model` |
+| `GET /best?provider=<id>` | melhor FREE de um provedor específico |
+| `GET /models` | todos os modelos (`?free=1&limit=N&format=text`) |
+
+Configuração por ambiente:
+
+```bash
+SINALEIRA_HOST=0.0.0.0        # interface (default 0.0.0.0)
+SINALEIRA_PORT=8766          # porta (default 8765)
+SINALEIRA_REFRESH=300        # segundos entre atualizações automáticas
+SINALEIRA_TOKEN=...          # opcional: exige Authorization: Bearer <token>
+# origem dos modelos (quando o service.json não é detectado):
+OPENCODE_SERVICE_URL=http://127.0.0.1:18080
+OPENCODE_SERVICE_USER=opencode
+OPENCODE_SERVICE_PASSWORD=...
+```
+
+### Instalar no homelab (systemd)
+
+```bash
+sudo bash deploy/install_homelab.sh
+# detecta a senha do OpenCode (service.json ou container docker "opencode"),
+# gera /etc/sinaleira/sinaleira.env e sobe o serviço sinaleira.service
+```
+
+Uso pelos agentes (sempre free, corrige 402):
+
+```bash
+MODEL=$(curl -s http://HOMELAB:8766/best?format=text)
+# -> opencode/big-pickle   (ex.: o FREE mais estável disponível no momento)
 ```
 
 ## 🎯 Recomendações

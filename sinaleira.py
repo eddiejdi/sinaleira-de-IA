@@ -130,7 +130,21 @@ def build_menu():
     )
 
 
+def start_http_server():
+    """Sobe o endpoint HTTP local (usado pelo homelab para escolher modelo FREE)."""
+    try:
+        from sinaleira_server import serve
+        httpd = serve(block=False)
+        return httpd
+    except OSError as exc:
+        print(f"[sinaleira] endpoint HTTP nao iniciado: {exc}", flush=True)
+    except Exception as exc:
+        print(f"[sinaleira] endpoint HTTP falhou: {exc}", flush=True)
+    return None
+
+
 def main():
+    start_http_server()
     icon = pystray.Icon(
         "sinaleira_de_ia",
         create_tray_icon(),

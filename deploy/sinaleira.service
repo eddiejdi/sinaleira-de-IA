@@ -1,0 +1,26 @@
+[Unit]
+Description=Sinaleira de IA - endpoint HTTP de modelos (mais disponivel / free)
+Documentation=https://github.com/eddiejdi/sinaleira-de-IA
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=homelab
+Group=homelab
+WorkingDirectory=/opt/sinaleira-de-IA
+EnvironmentFile=/etc/sinaleira/sinaleira.env
+Environment=PYTHONUNBUFFERED=1
+Environment=HOME=/home/homelab
+ExecStart=/usr/bin/python3 /opt/sinaleira-de-IA/sinaleira_server.py
+Restart=always
+RestartSec=10
+# endpoint simples de leitura; mantem escopo minimo
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/homelab/.cache
+
+[Install]
+WantedBy=multi-user.target

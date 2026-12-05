@@ -333,7 +333,10 @@ def _parse_models(raw_models):
     seen = set()
     for model in raw_models:
         provider = model.get("providerID")
-        model_id = model.get("modelID")
+        # API nova usa "modelID"; versoes antigas (ex.: OpenCode 1.x) usam "api.id"/"id"
+        model_id = (model.get("modelID")
+                    or (model.get("api") or {}).get("id")
+                    or model.get("id"))
         if not provider or not model_id:
             continue
         key = (provider, model_id)
@@ -367,7 +370,7 @@ def _fetch_from_api():
     _last_fetch_url = base
 
     directories = []
-    for candidate in (str(Path.home()), os.getcwd()):
+    for candidate in (str(Path.home()), os.getcwd(), "/"):
         if candidate not in directories:
             directories.append(candidate)
 
@@ -378,11 +381,25 @@ def _fetch_from_api():
             payload = _http_get_json(url, user, password)
         except Exception as exc:
             last_error = f"{type(exc).__name__}: {exc}"
-            break  # erro de conexao/autenticacao: nao adianta tentar outro diretorio
-        data = payload.get("data") or []
+            continue  # diretorio invalido pode dar 500; tenta o proximo
+
+        data = payload.get("data")
+        if isinstance(data, dict):
+            # API antiga pode devolver objeto de erro em "data"
+            last_error = data.get("message") or "API respondeu com erro"
+            continue
+        if not isinstance(data, list):
+            data = []
+
         if data:
-            _last_error = None
-            return _parse_models(data)
+            try:
+                parsed = _parse_models(data)
+            except Exception as exc:
+                last_error = f"falha ao interpretar modelos: {exc}"
+                continue
+            if parsed:
+                _last_error = None
+                return parsed
         last_error = "API respondeu sem modelos"
 
     _last_error = last_error or "API respondeu sem modelos"

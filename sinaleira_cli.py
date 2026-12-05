@@ -126,6 +126,10 @@ if __name__ == "__main__":
             print_groups()
         elif sys.argv[1] == "best":
             print_best_model()
+        elif sys.argv[1] == "serve":
+            from sinaleira_server import serve
+            print("Iniciando endpoint HTTP da Sinaleira de IA...")
+            serve()
         else:
             print("Usage:")
             print("  python3 sinaleira_cli.py                    # Show all models")
