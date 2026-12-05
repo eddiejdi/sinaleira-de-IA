@@ -281,7 +281,7 @@ class ModelWindow:
         self.context_menu.add_separator()
         self.context_menu.add_command(label="📝 Ver Detalhes", command=self.show_details)
         self.tree.bind("<Button-3>", self.show_context_menu)
-        self.tree.bind("<Double-1>", lambda e: self.set_as_default())
+        self.tree.bind("<Double-1>", lambda e: self.copy_model_id())
         
         # Status bar
         self.status_var = tk.StringVar(value="Pronto")
@@ -362,7 +362,7 @@ class ModelWindow:
         self.tree.tag_configure("verylow", background="#FCE4EC")
         
         self.apply_filter()
-        self.status_var.set(f"Total: {len(MODELS)} modelos | Verde=Alta estabilidade | Amarelo=Média | Vermelho=Baixa (rate limited)")
+        self.status_var.set(f"Total: {len(MODELS)} modelos | Verde=Alta estabilidade | Amarelo=Média | Vermelho=Baixa | Duplo clique=Copiar ID | Clique direito=Definir Padrão")
         
     def apply_filter(self):
         filter_val = self.filter_var.get()
