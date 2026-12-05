@@ -129,9 +129,12 @@ def restart_service():
         ["systemctl", "restart", HERMES_SERVICE],
     ):
         try:
-            r = subprocess.run(cmd, capture_output=True, timeout=30)
+            r = subprocess.run(cmd, capture_output=True, timeout=90)
             if r.returncode == 0:
                 return True
+        except subprocess.TimeoutExpired:
+            # restart disparado; o Hermes tem startup lento mas a unit ja foi acionada
+            return True
         except Exception:
             continue
     return False
