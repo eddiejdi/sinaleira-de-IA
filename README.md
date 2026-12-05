@@ -81,10 +81,21 @@ python3 sinaleira_cli.py
 ```bash
 python3 sinaleira.py
 ```
-- Ícone **"S"** verde aparece na system tray
-- **Clique esquerdo** → Abre janela com modelos
-- **Clique direito** → Menu: "Mostrar Sinaleira de IA" / "Sair"
-- **Na janela**: filtro por grupo, copiar ID, definir como padrão
+- Ícone **"S"** verde aparece na bandeja (system tray)
+- **Clique esquerdo** → abre a janela com os modelos (roda em processo separado)
+- **Clique direito** → menu:
+  - 🤖 Mostrar Sinaleira de IA
+  - 📋 Copiar Mais Disponível
+  - ❌ Fechar
+- **Na janela**: filtro por grupo, duplo clique copia o ID, clique direito define o padrão
+
+> **Arquitetura:** o ícone (`sinaleira.py`) e a janela (`sinaleira_gui.py`) rodam em
+> **processos separados**. Isso evita o conflito de dois Tkinter no mesmo processo,
+> que fazia o menu do ícone não abrir no X11/Cinnamon.
+
+> **Clipboard sem xclip/xsel:** se `xclip`/`xsel`/`wl-copy` não estiverem instalados,
+> um pequeno servidor tkinter (`sinaleira_clip.py`) mantém o clipboard do X11
+> sincronizado automaticamente.
 
 ### CLI
 ```bash
