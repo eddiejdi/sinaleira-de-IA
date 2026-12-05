@@ -215,6 +215,46 @@ def set_default_cmd(provider, model_id):
     sys.exit(0 if success else 1)
 
 
+def print_best_model():
+    """Show the most stable FREE model available"""
+    # Filter only FREE models, sorted by stability (highest first)
+    free_models = [m for m in MODELS if "FREE" in m[5]]
+    if not free_models:
+        print("No FREE models found.")
+        return
+    
+    # Sort by stability score (descending)
+    free_models.sort(key=lambda x: x[6], reverse=True)
+    
+    print("\n" + "=" * 60)
+    print("🏆 MELHOR MODELO FREE DISPONÍVEL")
+    print("=" * 60)
+    
+    for i, (provider, model_id, name, size, mtype, cost, score) in enumerate(free_models[:5], 1):
+        bar_len = score // 5
+        bar = "█" * bar_len + "░" * (20 - bar_len)
+        if score >= 80:
+            color_start, color_end = "\033[92m", "\033[0m"
+        elif score >= 60:
+            color_start, color_end = "\033[93m", "\033[0m"
+        else:
+            color_start, color_end = "\033[91m", "\033[0m"
+        
+        marker = " ← RECOMENDADO" if i == 1 else ""
+        print(f"{i}. {name} ({size})")
+        print(f"   ID: {provider}/{model_id}")
+        print(f"   Estabilidade: {color_start}{bar} {score}/100{color_end}{marker}")
+        print()
+    
+    # Best model ID for copying
+    best = free_models[0]
+    provider, model_id, name, size, mtype, cost, score = best
+    full_id = f"{provider}/{model_id}"
+    
+    print(f"📋 ID para copiar: {full_id}")
+    print(f"   (Cole no config do OpenCode para usar)")
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1:
         if sys.argv[1] == "set" and len(sys.argv) >= 4:
@@ -227,11 +267,14 @@ if __name__ == "__main__":
             for g in sorted(groups):
                 count = sum(1 for p, m, *_ in MODELS if get_provider_group(p, m) == g)
                 print(f"  {g} ({count} models)")
+        elif sys.argv[1] == "best":
+            print_best_model()
         else:
             print("Usage:")
             print("  python3 sinaleira_cli.py                    # Show all models")
             print("  python3 sinaleira_cli.py filter <group>     # Filter by group")
             print("  python3 sinaleira_cli.py groups             # List filter groups")
+            print("  python3 sinaleira_cli.py best               # Show best FREE model")
             print("  python3 sinaleira_cli.py set <provider> <model_id>  # Set default")
     else:
         print_table()

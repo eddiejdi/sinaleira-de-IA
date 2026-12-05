@@ -501,6 +501,28 @@ class ModelWindow:
                 pass
 
 
+def get_most_available_model():
+    """Find the most stable FREE model available for consumption"""
+    # Filter only FREE models, sorted by stability (highest first)
+    free_models = [m for m in MODELS if "FREE" in m[5]]
+    if not free_models:
+        return None
+    
+    # Sort by stability score (descending)
+    free_models.sort(key=lambda x: x[6], reverse=True)
+    
+    # Return the top model
+    best = free_models[0]
+    provider, model_id, name, size, mtype, cost, score = best
+    return {
+        "provider": provider,
+        "model_id": model_id,
+        "full_id": f"{provider}/{model_id}",
+        "name": name,
+        "score": score
+    }
+
+
 def run_tray():
     """Main function - runs system tray icon and GUI window"""
     import pystray
@@ -521,7 +543,21 @@ def run_tray():
             window[0].root.focus_force()
             window[0].populate_tree()
     
+    def copy_best_model(icon=None, item=None):
+        """Copy the most stable FREE model ID to clipboard"""
+        best = get_most_available_model()
+        if best:
+            copy_to_clipboard(best["full_id"])
+            try:
+                icon.notify(
+                    f"ID copiado: {best['full_id']}",
+                    f"Melhor modelo FREE: {best['name']} ({best['score']}/100)"
+                )
+            except:
+                pass
+    
     def quit_app(icon=None, item=None):
+        """Quit the application completely"""
         icon.stop()
         root.quit()
         root.destroy()
@@ -531,7 +567,9 @@ def run_tray():
     menu = pystray.Menu(
         pystray.MenuItem("🤖 Mostrar Sinaleira de IA", show_window, default=True),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("❌ Sair", quit_app)
+        pystray.MenuItem("📋 Copiar Mais Disponível", copy_best_model),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("❌ Fechar", quit_app)
     )
     
     icon = pystray.Icon("sinaleira_de_ia", icon_img, "Sinaleira de IA - Modelos Disponíveis", menu)
