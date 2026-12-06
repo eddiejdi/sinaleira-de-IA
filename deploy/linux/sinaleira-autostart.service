@@ -1,0 +1,19 @@
+[Unit]
+Description=Sinaleira de IA - bandeja de modelos do OpenCode
+Documentation=https://github.com/eddiejdi/sinaleira-de-IA
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/apps/sinaleira-de-IA
+ExecStart=%h/apps/sinaleira-de-IA/venv/bin/python3 %h/apps/sinaleira-de-IA/sinaleira.py
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=%h/.Xauthority
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target

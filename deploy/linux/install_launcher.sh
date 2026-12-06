@@ -71,6 +71,22 @@ command -v update-desktop-database >/dev/null 2>&1 && \
 command -v gtk-update-icon-cache >/dev/null 2>&1 && \
     gtk-update-icon-cache -f -t "$ICON_ROOT" >/dev/null 2>&1 || true
 
+AUTOSTART=1
+if [ "${1:-}" = "--no-autostart" ]; then
+    AUTOSTART=0
+fi
+
+if [ "$AUTOSTART" = "1" ] && command -v systemctl >/dev/null 2>&1 && systemctl --user is-system-running >/dev/null 2>&1; then
+    echo "==> Autostart (systemd --user)"
+    mkdir -p "$HOME/.config/systemd/user"
+    install -m 644 "$APP_DIR/deploy/linux/sinaleira-autostart.service" "$HOME/.config/systemd/user/sinaleira.service"
+    systemctl --user daemon-reload
+    systemctl --user enable --now sinaleira.service
+    sleep 2
+    systemctl --user is-enabled sinaleira.service || true
+    systemctl --user is-active sinaleira.service || true
+fi
+
 cat <<EOF
 
 OK - Sinaleira de IA instalada.
@@ -79,3 +95,10 @@ OK - Sinaleira de IA instalada.
    Launcher:    $LAUNCHER
    Codigo:      $APP_DIR
 EOF
+
+if [ "$AUTOSTART" = "1" ]; then
+    cat <<EOF
+   Autostart:  ~/.config/systemd/user/sinaleira.service
+               systemctl --user status sinaleira.service
+EOF
+fi
