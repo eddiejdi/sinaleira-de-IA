@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sinaleira de IA
+Comment=Modelos de IA disponíveis no OpenCode API, ordenados por estabilidade
+Exec=@LAUNCHER@
+Icon=sinaleira-de-IA
+Terminal=false
+Categories=Utility;Development;Network;
+Keywords=IA;modelos;OpenCode;tray;free;estabilidade;
+StartupNotify=true
