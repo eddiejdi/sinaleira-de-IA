@@ -105,25 +105,46 @@ python3 tools/make_icons.py
 > funcionando depois de reiniciar a máquina.
 
 ## Iniciar junto com o sistema (desktop)
+
 ### Linux (systemd --user)
+
+O instalador de launcher já instala e habilita a unit de autostart
+(`deploy/linux/sinaleira-autostart.service` → `~/.config/systemd/user/sinaleira.service`).
+Para instalar sem autostart: `bash deploy/linux/install_launcher.sh --no-autostart`.
 
 ```ini
 # ~/.config/systemd/user/sinaleira.service
 [Unit]
-Description=Sinaleira de IA
+Description=Sinaleira de IA - bandeja de modelos do OpenCode
 After=graphical-session.target
+PartOf=graphical-session.target
 
 [Service]
-ExecStart=%h/sinaleira-de-IA/venv/bin/python %h/sinaleira-de-IA/sinaleira.py
+Type=simple
+WorkingDirectory=%h/apps/sinaleira-de-IA
+ExecStart=%h/apps/sinaleira-de-IA/venv/bin/python3 %h/apps/sinaleira-de-IA/sinaleira.py
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=%h/.Xauthority
 Restart=on-failure
+RestartSec=5
+KillMode=mixed
 
 [Install]
 WantedBy=default.target
 ```
 
 ```bash
+systemctl --user daemon-reload
 systemctl --user enable --now sinaleira.service
+systemctl --user status sinaleira.service
 ```
+
+A bandeja passa a subir **sozinha no login**, supervisionada pelo systemd (reinicia
+sozinho se cair) e sem duplicar ícone — o atalho do menu/detectado continua
+abrindo apenas a janela.
+
+> Com `loginctl enable-linger $USER` o serviço também sobe em boot, antes do login
+> gráfico.
 
 ### macOS (launchd)
 
