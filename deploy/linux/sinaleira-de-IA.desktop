@@ -5,6 +5,6 @@ Comment=Modelos de IA disponíveis no OpenCode API, ordenados por estabilidade
 Exec=@LAUNCHER@
 Icon=sinaleira-de-IA
 Terminal=false
-Categories=Utility;Development;Network;
+Categories=Utility;
 Keywords=IA;modelos;OpenCode;tray;free;estabilidade;
 StartupNotify=true
