@@ -69,8 +69,42 @@ export OPENCODE_SERVICE_USER=opencode   # opcional
 > No OpenCode 2.x a senha fica em `~/.local/state/opencode/service.json`. O app envia
 > `types=chat` em `/api/model` — sem esse parâmetro a API 2.x devolve lista vazia.
 
-## Iniciar junto com o sistema (desktop)
+## Atalho no menu e na área de trabalho (Linux)
 
+O instalador de launcher cria a entrada no **menu de aplicativos** e o atalho na
+**área de trabalho**, com o ícone oficial do app (círculo verde com “S”):
+
+```bash
+bash deploy/linux/install_launcher.sh
+```
+
+O que ele faz:
+
+| Item | Caminho |
+|------|---------|
+| Código (clone estável) | `~/apps/sinaleira-de-IA` |
+| Ambiente Python | `~/apps/sinaleira-de-IA/venv` |
+| Launcher | `~/.local/bin/sinaleira-de-ia` |
+| Entrada do menu | `~/.local/share/applications/sinaleira-de-IA.desktop` |
+| Atalho na área de trabalho | `~/Área de trabalho/sinaleira-de-IA.desktop` |
+| Ícones | `~/.local/share/icons/hicolor/{16,24,32,48,64,128,256}x…/apps/` + `scalable/` (SVG) + `~/.icons/` |
+
+Comportamento do launcher:
+
+- Se a bandeja **não** estiver rodando → inicia o app (bandeja + endpoint HTTP local).
+- Se já estiver rodando → **apenas abre a janela**, sem duplicar ícone nem servidor.
+
+Os ícones são gerados por `tools/make_icons.py` (PNG 16→256 px + SVG escalável) e
+versionados em `assets/icons/`:
+
+```bash
+python3 tools/make_icons.py
+```
+
+> O atalho aponta para `~/apps/sinaleira-de-IA` (não para `/tmp`), para continuar
+> funcionando depois de reiniciar a máquina.
+
+## Iniciar junto com o sistema (desktop)
 ### Linux (systemd --user)
 
 ```ini
