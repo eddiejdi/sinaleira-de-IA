@@ -803,8 +803,13 @@ def get_openai_usable_candidates(force_refresh=False, scope="any"):
         meta = _openai_meta.get(f"{provider}/{model_id}")
         if not meta or not meta.get("base_url"):
             continue
-        # roteadores dinamicos ("auto") podem cair em modelo PAGO: exclui
-        if re.search(r"(^|/)(auto|router)(:|$|\.)", model_id.lower()):
+        # Roteadores dinamicos podem cair em modelo PAGO: exclui.
+        # Cobre "openrouter/auto", "openrouter/free", "openrouter/router" e
+        # variantes com sufixo (":free", ".v2"). O sufixo ":free" de um modelo
+        # real (ex.: "deepseek/deepseek-chat:free") NAO e excluido.
+        low = model_id.lower()
+        seg = low.split("/")[-1].split(":")[0].split(".")[0]
+        if re.search(r"(^|/)(auto|router)(:|$|\.)", low) or seg in ("auto", "free", "router"):
             continue
         # consumivel de verdade: precisa de chave, exceto provedores locais (ollama) que dispensam
         if not meta.get("api_key") and provider != "ollama":
