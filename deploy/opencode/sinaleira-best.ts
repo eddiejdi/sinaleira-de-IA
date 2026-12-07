@@ -98,6 +98,7 @@ export default {
           log(`modelo ${sel.provider}/${sel.model} nao esta no catalogo do OpenCode - ignorado`)
           return false
         }
+        sel.at = new Date().toISOString()
         await ctx.storage.set("selection", sel)
         try {
           mkdirSync(STATE_DIR, { recursive: true })
