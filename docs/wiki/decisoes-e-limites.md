@@ -74,20 +74,28 @@ trocar o modelo por um fine-tune especializado quebra o uso de tools.
 
 ## ADR-07 — Roteadores dinâmicos (`auto`) são excluídos
 
-**Decisão:** modelos tipo `openrouter/auto` não entram como candidatos.
+**Decisão:** modelos tipo `openrouter/auto` **e `openrouter/free`** não entram como
+candidatos.
 
 **Motivo:** apesar do rótulo `:free`, o roteador pode cair em um modelo **pago**
 (observado: `openai/gpt-6-luna`). Isso quebraria a garantia “sempre free”.
+
+**Detalhe:** `openrouter/free` chegou a ser aceito pelo health-check (responde HTTP
+200) — é um alias dinâmico, não um modelo. O filtro olha o último segmento do ID:
+`auto`, `free` e `router` são rejeitados; modelos reais com sufixo `:free`
+(ex.: `liquid/lfm-3-1.7b:free`) continuam válidos.
 
 ---
 
 ## ADR-08 — Health-check de inferência (`check=1`)
 
-**Decisão:** o `/best?usable=openai&check=1` faz uma completion mínima em até 5
-candidatos e devolve o primeiro que responde de verdade.
+**Decisão:** o `/best?usable=openai&check=1` faz uma completion mínima em até **8**
+candidatos (parâmetro `?tries=N`, de 1 a 20) e devolve o primeiro que responde de verdade.
 
 **Motivo:** free tiers dão 429 com frequência e provedores distintos dão 403.
-Sem o teste, a “melhor” escolha frequently era um modelo inutilizável.
+Sem o teste, a “melhor” escolha frequently era um modelo inutilizável. Com 5
+tentativas, blocos de 429/403 deixavam o endpoint **sem modelo nenhum** — por isso
+o padrão subiu para 8.
 
 **Critério de sucesso:** HTTP 200 com `choices` preenchidas. Modelos *reasoning*
 podem devolver `content` vazio com `max_tokens` baixo — ainda assim responderam.
@@ -136,15 +144,50 @@ OpenAI-compatible leve (estilo LiteLLM) — **decisão pendente**.
 
 ---
 
+## ADR-13 — O OpenCode também escolhe pelo `/best`
+
+**Decisão:** um plugin (`sinaleira-best`) torna a Sinaleira a fonte da escolha de
+modelo do próprio OpenCode: o `/best?usable=openai&scope=cloud&check=1&tries=10`
+vira o **modelo padrão** do OpenCode (`ctx.model.transform` → `editor.default.set`).
+
+**Motivo:** sem isso, o OpenCode continuaria com o modelo fixo na config — e esse
+modelo podia ser local pesado (GPU 1050 disputando memória com o trading) ou
+provedor pago (erro 402).
+
+**Consequências:**
+
+- cache em `ctx.storage` + arquivo `~/.local/state/sinaleira-de-IA/selection.json`
+  → o OpenCode abre já com o modelo certo, sem esperar a rede;
+- renovação automática a cada 10 min e comando `/best` sob demanda;
+- *anti-flapping*: se a seleção guardada tem score igual ou melhor, ela é mantida;
+- o `model` do `opencode.jsonc` fica só como **fallback leve**
+  (`ollama/gemma3:1b`) para o caso de o plugin não carregar;
+- modelo que não existe no catálogo do OpenCode é ignorado (com aviso no log).
+
+---
+
+## ADR-14 — A chave da OpenAI-compatible vem do `/best`, nunca do catálogo cru
+
+**Decisão:** o plugin usa `/best?usable=openai` (que entrega `base_url` + `api_key` +
+`model` do provedor real) em vez de ler o catálogo do OpenCode diretamente.
+
+**Motivo:** o catálogo do OpenCode conhece o modelo, mas não garante que o
+provedor esteja **usable** (chave válida, tier free, sem Cloudflare bloqueando).
+O `/best` já filtra por credencial e faz o health-check de inferência.
+
+---
+
 ## Limites conhecidos
 
 | Limite | Impacto | Mitigação |
 |--------|---------|-----------|
-| Free tiers dão 429 | Modelo pode falhar intermitentemente | `check=1` + troca automática pelo timer + fallback local |
+| Free tiers dão 429 | Modelo pode falhar intermitentemente | `check=1` (8 candidatos) + troca automática pelo timer + fallback local |
 | OpenCode Go dá 403 (Cloudflare 1010) | Provider indisponível | Descartado pelo health-check |
 | `/models` pode ficar levemente defasado | Cache de 10 min | `?refresh=1` / botão **🔄 Atualizar** |
 | Copilot não é OpenAI-compatible | Não serve para `/best?usable=openai` | Usar `/best` geral |
 | Etapa 2 pendente | `myClaude/specialized_agents` ainda chama Google AI direto | Redirecionar ao Hermes (decisão de proxy pendente) |
+| Wiki.js lento | `publish_wiki.py` retorna 503 “timed out” mesmo com a página gravada | Validar pela URL pública antes de reenviar; retry |
+| Plugin exige `/best` no ar | Sem a Sinaleira, o OpenCode fica no modelo de fallback | `ollama/gemma3:1b` (leve) + autostart da bandeja |
 
 ## Itens abertos
 

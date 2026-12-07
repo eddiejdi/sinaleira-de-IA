@@ -27,6 +27,7 @@ python3 sinaleira_server.py        # ou: python3 sinaleira_cli.py serve
 | `GET /best?usable=openai` | Melhor FREE **consumível por cliente OpenAI-compatible** (`base_url` + `api_key` + `model`) |
 | `GET /best?usable=openai&scope=cloud\|local\|any` | Restringe o escopo do modelo |
 | `GET /best?usable=openai&check=1` | Testa inferência real e pula candidatos que falham (429/403/timeout) |
+| `GET /best?usable=openai&check=1&tries=N` | Quantos candidatos testar no health-check (1–20, padrão **8**) |
 | `GET /models` | Catálogo completo (`?free=1&limit=N&format=text`) |
 | `GET /` | Índice com o mapa de rotas |
 
@@ -124,7 +125,8 @@ curl -s "http://127.0.0.1:8766/best?usable=openai&scope=cloud&check=1"
 |-----------|---------|-----------|
 | `scope` | `cloud` *(padrão em uso pelo Hermes)*, `local`, `any` | `cloud` exclui Ollama; `local` só Ollama; `any` ambos |
 | `prefer_local` | `1` | Coloca modelos locais (Ollama) na frente |
-| `check` | `1` | **Health-check**: faz uma completion mínima em cada candidato (até 5) e devolve o primeiro que responde de verdade |
+| `check` | `1` | **Health-check**: faz uma completion mínima em cada candidato (até `tries`, padrão 8) e devolve o primeiro que responde de verdade |
+| `tries` | `1`–`20` (padrão **8**) | Quantos candidatos testar no health-check |
 | `format` | `text` | Só o `full_id` |
 | `refresh` | `1` | Ignora o cache |
 
@@ -133,8 +135,8 @@ curl -s "http://127.0.0.1:8766/best?usable=openai&scope=cloud&check=1"
 - Só modelos **FREE**.
 - Só modelos com **chave real** configurada (provedores locais dispensam chave).
 - Só modelos **generalistas** (curadoria; fine-tunes de nicho são removidos).
-- **Roteadores dinâmicos são excluídos** (`openrouter/auto`): eles podem rotear para
-  um modelo **pago** apesar do nome `:free`.
+- **Roteadores dinâmicos são excluídos** (`openrouter/auto`, `openrouter/free`): eles
+  podem rotear para um modelo **pago** apesar do nome `:free`.
 - Com `check=1`, respostas HTTP 429 (rate limit do free tier), 403 (Cloudflare) e
   timeouts **não** são escolhidas — o endpoint cai para o próximo candidato.
 

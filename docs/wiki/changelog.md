@@ -4,6 +4,17 @@ Histórico de commits do repositório `eddiejdi/sinaleira-de-IA`.
 
 | Commit | Data | Descrição |
 |--------|------|-----------|
+| `920e160` | 2026-12-07 | Plugin do OpenCode: o `/best` vira o **modelo padrão** do OpenCode (`ctx.model.transform`), com cache, renovação a cada 10 min e comando `/best` |
+| `786d0b7` | 2026-12-07 | Exclui também o roteador `openrouter/free` (alias dinâmico, aceito pelo health-check, podia cair em modelo pago) |
+| `e572cad` | 2026-12-07 | `?tries=N` no health-check (padrão **8** candidatos): com 5, blocos de 429/403 deixavam o `/best` sem modelo utilizável |
+| `b5b99a2` | 2026-12-06 | `pystray>=0.19.0` (a série 1.0.0 não existe no PyPI — instalação limpa falhava) |
+| `9ff7e40` | 2026-12-06 | Ícone oficial do app (PNG/SVG) + instalador do launcher (menu e área de trabalho) |
+| `6691d28` | 2026-12-06 | `.desktop` com `Categories` única — evita app duplicado no menu do Cinnamon |
+| `217cb61` | 2026-12-06 | Wiki: launcher de Linux (menu, área de trabalho, ícones, instalador) |
+| `066feed` | 2026-12-06 | Autostart da bandeja via `systemd --user` (`sinaleira.service`) |
+| `af38673` | 2026-12-06 | Wiki: documenta o autostart da bandeja |
+| `ef64730` | 2026-12-05 | README com link para a wiki completa |
+| `20849f6` | 2026-12-05 | Wiki: documentação completa (12 páginas) |
 | `0991846` | 2026-12-05 | Health-check: OK = HTTP 200 + `choices` (reasoning volta `content` vazio); exclui roteadores `auto` (podem cair em modelo pago) |
 | `c167ead` | 2026-12-05 | `check=1` no `/best?usable=openai`: teste de inferência real, pula 429/erros e cai para o próximo candidato |
 | `3958562` | 2026-12-05 | `chmod 600` no `config.yaml` do Hermes após escrever a `api_key` do provedor |

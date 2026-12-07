@@ -29,15 +29,17 @@ dinheiro com nuvem por acidente — e nunca disputa GPU com o trading.
 
 ---
 
-## Estado atual (2026-12-05)
+## Estado atual (2026-12-07)
 
 | Host | Componente | Estado |
 |------|-----------|--------|
-| Desktop | Tray + GUI + HTTP (`127.0.0.1:8765`) | ✅ versão `0991846` |
-| Homelab | `sinaleira.service` (`0.0.0.0:8766`) | ✅ versão `0991846` |
+| Desktop | Tray + GUI + HTTP (`127.0.0.1:8765`) | ✅ versão `920e160` |
+| Homelab | `sinaleira.service` (`0.0.0.0:8766`) | ✅ versão `920e160` |
 | Homelab | `opencode-serve.service` (OpenCode 2.4.4, `127.0.0.1:4099`) | ✅ ativo |
 | Homelab | Hook `hermes-gateway` → `/best` (scope=cloud) | ✅ ativo + timer 10 min |
 | Homelab | Fallback local do Hermes (`gemma3:1b`, GPU 1050) | ✅ preservado |
+| Desktop | Plugin `sinaleira-best` (modelo padrão do OpenCode via `/best`) | ✅ ativo + comando `/best` |
+| Desktop | Autostart da bandeja (`systemd --user`) | ✅ `sinaleira.service` enabled |
 | Homelab | GPU 2060 (trading) | 🔒 nunca utilizada pela Sinaleira |
 
 Catálogo atual: **~460 modelos** (OpenRouter, OpenCode, GitHub Copilot, NVIDIA,
@@ -93,7 +95,10 @@ python3 sinaleira_server.py
 curl "http://127.0.0.1:8766/best?format=text"
 
 # melhor FREE consumível por cliente OpenAI-compatible, com health-check real
-curl "http://127.0.0.1:8766/best?usable=openai&scope=cloud&check=1"
+curl "http://127.0.0.1:8766/best?usable=openai&scope=cloud&check=1&tries=10"
+
+# OpenCode: instalar o plugin que usa o /best como modelo padrão
+bash deploy/opencode/install_opencode_plugin.sh
 
 # todos os modelos / só os FREE / formato texto
 curl "http://127.0.0.1:8766/models?free=1&limit=20&format=text"
