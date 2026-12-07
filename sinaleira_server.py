@@ -123,8 +123,13 @@ def _health_check_openai(candidate, timeout=12):
         return False, f"{type(exc).__name__}: {exc}"
 
 
-def _best_openai_usable_checked(scope, refresh=False, max_tries=5):
-    """Itera candidatos e devolve o primeiro que responde de verdade (health-check)."""
+def _best_openai_usable_checked(scope, refresh=False, max_tries=8):
+    """Itera candidatos e devolve o primeiro que responde de verdade (health-check).
+
+    max_tries: quantos candidatos testar no maximo (parametro ?tries=).
+    Padrao 8: free tiers costumam falhar em bloco (429/403), entao testar
+    poucos candidatos pode devolver "nenhum modelo utilizavel".
+    """
     cands = get_openai_usable_candidates(force_refresh=refresh, scope=scope)
     tried = []
     for cand in cands[:max_tries]:
@@ -199,7 +204,7 @@ class SinaleiraHandler(BaseHTTPRequestHandler):
                     "/best": "modelo FREE mais estavel (JSON)",
                     "/best?format=text": "apenas o ID provider/model",
                     "/best?provider=<id>": "melhor FREE de um provedor",
-                    "/best?usable=openai": "melhor FREE consumivel por cliente OpenAI-compatible (base_url+api_key+model); scope=cloud|local|any; check=1 testa inference e cai p/ o proximo se 429/falha",
+                    "/best?usable=openai": "melhor FREE consumivel por cliente OpenAI-compatible (base_url+api_key+model); scope=cloud|local|any; check=1 testa inference e cai p/ o proximo se 429/falha (?tries=N, default 8)",
                     "/models": "lista completa (use ?free=1&limit=N&format=text)",
                     "/health": "status do servico",
                 },
@@ -222,7 +227,12 @@ class SinaleiraHandler(BaseHTTPRequestHandler):
             if usable == "openai":
                 check = (query.get("check") or ["0"])[0] in ("1", "true", "yes")
                 if check:
-                    best, tried = _best_openai_usable_checked(scope, refresh=refresh)
+                    tries = (query.get("tries") or ["8"])[0]
+                    try:
+                        tries = max(1, min(20, int(tries)))
+                    except (TypeError, ValueError):
+                        tries = 8
+                    best, tried = _best_openai_usable_checked(scope, refresh=refresh, max_tries=tries)
                 else:
                     best, tried = get_best_openai_usable(
                         force_refresh=refresh, prefer_local=prefer_local, scope=scope), None
