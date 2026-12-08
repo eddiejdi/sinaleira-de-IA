@@ -4,6 +4,8 @@ Histórico de commits do repositório `eddiejdi/sinaleira-de-IA`.
 
 | Commit | Data | Descrição |
 |--------|------|-----------|
+| `e19a228` | 2026-12-07 | Wiki: página **Rotação de chaves** (onde a chave vive, script, checklist) |
+| `becd78d` | 2026-12-07 | Correção da rotação: chave pelo stdin sem heredoc (o heredoc zerava a chave do desktop) + passo para o `auth.json` do homelab |
 | `becd78d` | 2026-12-07 | Correção da rotação: a chave passa pelo stdin sem heredoc (o heredoc zerava a chave do desktop) + novo passo para o `auth.json` do homelab |
 | `c655b08` | 2026-12-07 | Script de rotação da chave do OpenRouter (`--audit` mostra hash, nunca a chave) + página da wiki |
 | `c47e24f` | 2026-12-07 | **Sinaleira Proxy**: proxy OpenAI-compatible leve (porta 8767) movido pelo `/best`, com drop-in da API do Ollama (`/api/chat`, `/api/tags`) — resolve o ADR-12 |

@@ -94,23 +94,39 @@ curl -s http://127.0.0.1:8767/api/chat \
 | `SINALEIRA_PROXY_CACHE` | `600` | Cache da seleção (s) |
 | `SINALEIRA_PROXY_TIMEOUT` | `120` | Timeout das chamadas (s) |
 
-## Consumidores (myClaude)
+## Consumidores (myClaude) — Etapa 2
 
 O `myClaude/specialized_agents/config.py` aponta para o proxy:
 
 ```python
-LLM_CONFIG = {
+LLM_CLOUD_CONFIG = {
     "provider": "openai-compatible",
-    "base_url": "http://127.0.0.1:8767/v1",
-    ...
+    "base_url": "http://127.0.0.1:8767/v1",     # OpenAI-compatible
+    "ollama_base_url": "http://127.0.0.1:8767", # drop-in Ollama (/api/chat)
+    "model": "auto",                            # decidido pelo /best
+}
+
+LLM_OLLAMA_CONFIG = {                            # local leve (OLLAMA_HOST/LIGHT)
+    "provider": "ollama",
+    "base_url": os.getenv("OLLAMA_HOST", "http://192.168.15.2:11434"),
+    "model": os.getenv("OLLAMA_MODEL_LIGHT", "gemma3:1b"),
 }
 ```
 
-- a chamada direta ao **Google AI (Gemini)** saiu do caminho dos agentes;
-- o **fallback local** é o Ollama leve (`gemma3:1b`) — a GPU do trading não é
-  disputada;
-- `wiki_refactor.py` (que fala a API do Ollama) usa o proxy no papel “nuvem” e o
-  Ollama leve no papel “local”.
+O que mudou (commit `8c758d33` do `eddie-auto-dev`):
+
+| Antes | Depois |
+|-------|--------|
+| Branch **Gemini** (`generativelanguage.googleapis.com`) no `config.py` | removida — a nuvem passa pelo proxy |
+| `OPENAI_COMPATIBLE_MODEL=openrouter/auto` + chave do OpenRouter em claro no drop-in | `MODEL=auto`, `BASE_URL=http://127.0.0.1:8767/v1` e **chave fora do disco** |
+| `wiki_refactor.py`: gpu0 = Ollama local (`phi4-mini`), gpu1 = `11435` (ollama-gpu1 **masked**, porta morta) | gpu0 = **proxy** (nuvem FREE), gpu1 = Ollama leve (`OLLAMA_HOST`/`OLLAMA_MODEL_LIGHT`) |
+| Fallback local `mistral:7b` / `mistral-nemo:12b` (pesados) | apenas modelo **leve** (`gemma3:1b` no desktop, `phi4-mini:nas` no homelab) |
+
+No homelab o papel “local” do `wiki_refactor` usa o **Ollama do NAS**
+(`OLLAMA_HOST=http://192.168.15.4:11546`) — a GPU de 2 GB fica com o trading.
+
+> O proxy não guarda segredo: ele lê a chave do `/best` em memória. Por isso o
+> drop-in do `specialized-agents-api` não tem mais `OPENAI_COMPATIBLE_API_KEY`.
 
 ## Ver também
 

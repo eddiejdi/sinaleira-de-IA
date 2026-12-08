@@ -197,10 +197,12 @@ O `/best` já filtra por credencial e faz o health-check de inferência.
 
 ## Itens abertos
 
-1. **Etapa 2** — redirecionar `myClaude/specialized_agents/config.py` do Google AI
-   direto para o Hermes (com backup), mantendo o trading intocado.
-2. **Proxy rápido** — decidir entre um proxy OpenAI-compatible leve no homelab ou
-   aceitar o caminho lento do endpoint de agente.
+1. ~~**Etapa 2**~~ — **resolvida em 2026-12-07**: `myClaude/specialized_agents`
+   aponta para o Sinaleira Proxy (nuvem FREE, sem chave em disco); a chamada
+   direta ao Google AI saiu do caminho; o trading ficou intocado.
+   Ver [Proxy OpenAI-compatible](/pt/code/sinaleira-de-IA/integracao-proxy).
+2. ~~**Proxy rápido**~~ — **resolvido**: o Sinaleira Proxy (`127.0.0.1:8767`)
+   atende OpenAI-compatible e também o drop-in da API do Ollama.
 3. **Rotação de chaves** — **parcialmente resolvida em 2026-12-07**: a chave do
    OpenRouter foi trocada (dashboard → “sinaleira-de-IA”, limite de $50, sem
    expiração) e propagada para desktop, container do homelab, auth do usuário do
