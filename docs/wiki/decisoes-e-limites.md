@@ -201,10 +201,15 @@ O `/best` já filtra por credencial e faz o health-check de inferência.
    direto para o Hermes (com backup), mantendo o trading intocado.
 2. **Proxy rápido** — decidir entre um proxy OpenAI-compatible leve no homelab ou
    aceitar o caminho lento do endpoint de agente.
-3. **Rotação de chaves** — as chaves do OpenRouter/opencode-go e a senha do
-   servidor OpenCode apareceram em claro em diagnósticos. O script
-   `deploy/rotate/rotate_openrouter_key.sh` (com `--audit`) já propaga a chave nova
-   para desktop, container do homelab e Hermes; **falta criar a chave nova no
-   dashboard do OpenRouter** (a API de management exige *provisioning key*).
+3. **Rotação de chaves** — **parcialmente resolvida em 2026-12-07**: a chave do
+   OpenRouter foi trocada (dashboard → “sinaleira-de-IA”, limite de $50, sem
+   expiração) e propagada para desktop, container do homelab, auth do usuário do
+   homelab, Hermes e o drop-in dos agentes; a chave antiga do dashboard
+   (“Default key”) foi **revogada** e os backups que ainda a guardavam foram
+   sanitizados. **Pendente**: duas chaves antigas (sha256 `519155…` e `1d8335…`)
+   pertencem a **outra conta OpenRouter** (créditos $40) e precisam ser revogadas
+   nessa conta; a senha do servidor OpenCode também aparece em claro em
+   `systemctl cat`. Procedimento em
+   [Rotação de chaves](/pt/code/sinaleira-de-IA/rotacao-de-chaves).
 4. **Intent antigo** — `intent-20261205-173730-522d4b` (cópia de credenciais para o
    container) segue `in_progress` e precisa ser encerrado com desfecho documentado.

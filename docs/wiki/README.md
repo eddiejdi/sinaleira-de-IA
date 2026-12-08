@@ -78,6 +78,7 @@ curl -s http://127.0.0.1:8765/best?format=text
 | [Integração com o Hermes](/pt/code/sinaleira-de-IA/integracao-hermes) | Hook, timer, scopes, GPU, fallback, rollback |
 | [Integração com o OpenCode](/pt/code/sinaleira-de-IA/integracao-opencode) | Plugin que usa o `/best` como modelo padrão do OpenCode |
 | [Proxy OpenAI-compatible](/pt/code/sinaleira-de-IA/integracao-proxy) | Proxy leve (porta 8767) para agentes que só querem completion |
+| [Rotação de chaves](/pt/code/sinaleira-de-IA/rotacao-de-chaves) | Trocar a chave do OpenRouter em todos os consumidores, sem expor o segredo |
 | [Deploy no homelab](/pt/code/sinaleira-de-IA/deploy-homelab) | systemd, arquivos, portas, atualização |
 | [Operação e troubleshooting](/pt/code/sinaleira-de-IA/operacao-e-troubleshooting) | 402, 429, 403, logs, rollback |
 | [Desenvolvimento](/pt/code/sinaleira-de-IA/desenvolvimento) | Mapa do código, ambiente, fluxo de trabalho |
