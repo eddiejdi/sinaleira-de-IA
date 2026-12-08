@@ -77,6 +77,7 @@ curl -s http://127.0.0.1:8765/best?format=text
 | [Catálogo e estabilidade](/pt/code/sinaleira-de-IA/catalogo-e-estabilidade) | Origem online, cache, score, curadoria de generalistas |
 | [Integração com o Hermes](/pt/code/sinaleira-de-IA/integracao-hermes) | Hook, timer, scopes, GPU, fallback, rollback |
 | [Integração com o OpenCode](/pt/code/sinaleira-de-IA/integracao-opencode) | Plugin que usa o `/best` como modelo padrão do OpenCode |
+| [Proxy OpenAI-compatible](/pt/code/sinaleira-de-IA/integracao-proxy) | Proxy leve (porta 8767) para agentes que só querem completion |
 | [Deploy no homelab](/pt/code/sinaleira-de-IA/deploy-homelab) | systemd, arquivos, portas, atualização |
 | [Operação e troubleshooting](/pt/code/sinaleira-de-IA/operacao-e-troubleshooting) | 402, 429, 403, logs, rollback |
 | [Desenvolvimento](/pt/code/sinaleira-de-IA/desenvolvimento) | Mapa do código, ambiente, fluxo de trabalho |

@@ -4,6 +4,7 @@ Histórico de commits do repositório `eddiejdi/sinaleira-de-IA`.
 
 | Commit | Data | Descrição |
 |--------|------|-----------|
+| `c47e24f` | 2026-12-07 | **Sinaleira Proxy**: proxy OpenAI-compatible leve (porta 8767) movido pelo `/best`, com drop-in da API do Ollama (`/api/chat`, `/api/tags`) — resolve o ADR-12 |
 | `920e160` | 2026-12-07 | Plugin do OpenCode: o `/best` vira o **modelo padrão** do OpenCode (`ctx.model.transform`), com cache, renovação a cada 10 min e comando `/best` |
 | `786d0b7` | 2026-12-07 | Exclui também o roteador `openrouter/free` (alias dinâmico, aceito pelo health-check, podia cair em modelo pago) |
 | `e572cad` | 2026-12-07 | `?tries=N` no health-check (padrão **8** candidatos): com 5, blocos de 429/403 deixavam o `/best` sem modelo utilizável |

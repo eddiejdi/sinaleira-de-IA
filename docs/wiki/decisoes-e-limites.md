@@ -139,8 +139,13 @@ porque passa a conter a `api_key` do provedor.
 de apps que só querem completions.
 
 **Motivo:** esse endpoint é o gateway de agente (ferramentas, `model=hermes-agent`),
-com latência e semântica de agente. Para esses casos, o ideal é um proxy
-OpenAI-compatible leve (estilo LiteLLM) — **decisão pendente**.
+com latência e semântica de agente.
+
+**Resolvido em 2026-12-07:** existe agora o **Sinaleira Proxy**
+(`127.0.0.1:8767`), um proxy OpenAI-compatible leve (só stdlib) que escolhe o
+modelo pelo mesmo `/best` do Hermes e fala com o provedor real. Quem só quer
+completion aponta para o proxy; quem quer agente continua no Hermes. Detalhes em
+[Proxy OpenAI-compatible](/pt/code/sinaleira-de-IA/integracao-proxy).
 
 ---
 
@@ -187,6 +192,7 @@ O `/best` já filtra por credencial e faz o health-check de inferência.
 | Copilot não é OpenAI-compatible | Não serve para `/best?usable=openai` | Usar `/best` geral |
 | Etapa 2 pendente | `myClaude/specialized_agents` ainda chama Google AI direto | Redirecionar ao Hermes (decisão de proxy pendente) |
 | Wiki.js lento | `publish_wiki.py` retorna 503 “timed out” mesmo com a página gravada | Validar pela URL pública antes de reenviar; retry |
+| Rotação de chave precisa do dashboard | A API de management do OpenRouter só aceita *provisioning key* (401 com a chave normal) | Criar a chave nova no dashboard e rodar `deploy/rotate/rotate_openrouter_key.sh --key …` |
 | Plugin exige `/best` no ar | Sem a Sinaleira, o OpenCode fica no modelo de fallback | `ollama/gemma3:1b` (leve) + autostart da bandeja |
 
 ## Itens abertos
@@ -195,7 +201,10 @@ O `/best` já filtra por credencial e faz o health-check de inferência.
    direto para o Hermes (com backup), mantendo o trading intocado.
 2. **Proxy rápido** — decidir entre um proxy OpenAI-compatible leve no homelab ou
    aceitar o caminho lento do endpoint de agente.
-3. **Rotação de chaves** — chaves do OpenRouter/opencode-go e senhas do servidor
-   OpenCode apareceram em claro em diagnósticos; rotação recomendada.
+3. **Rotação de chaves** — as chaves do OpenRouter/opencode-go e a senha do
+   servidor OpenCode apareceram em claro em diagnósticos. O script
+   `deploy/rotate/rotate_openrouter_key.sh` (com `--audit`) já propaga a chave nova
+   para desktop, container do homelab e Hermes; **falta criar a chave nova no
+   dashboard do OpenRouter** (a API de management exige *provisioning key*).
 4. **Intent antigo** — `intent-20261205-173730-522d4b` (cópia de credenciais para o
    container) segue `in_progress` e precisa ser encerrado com desfecho documentado.
