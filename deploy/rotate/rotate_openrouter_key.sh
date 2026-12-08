@@ -64,12 +64,16 @@ apply_key() {
     nh="$(hash_key "$new")"
     echo "==> nova chave: $(mask_key "$new") | sha256: $nh"
 
-    echo "==> 1/4 desktop auth.json"
-    python3 - "$DESKTOP_AUTH" "$new" <<'PY'
+    echo "==> 1/5 desktop auth.json"
+    # a chave chega pelo stdin (python3 -c, sem heredoc): nunca aparece em argv/ps
+    printf '%s' "$new" | python3 -c '
 import json, os, shutil, sys, time
-path, key = sys.argv[1], sys.argv[2]
+path = sys.argv[1]
+key = sys.stdin.read().strip()
+if not key.startswith("sk-"):
+    raise SystemExit("chave recebida invalida (vazia?)")
 d = json.load(open(path))
-shutil.copy2(path, f"{path}.bak-rot-{time.strftime('%Y%m%d%H%M%S')}")
+shutil.copy2(path, path + ".bak-rot-" + time.strftime("%Y%m%d%H%M%S"))
 d.setdefault("openrouter", {})["key"] = key
 d["openrouter"]["type"] = d["openrouter"].get("type", "api")
 tmp = path + ".tmp"
@@ -77,24 +81,45 @@ with open(tmp, "w") as f:
     json.dump(d, f, indent=2)
 os.replace(tmp, path)
 print("   ok (backup .bak-rot-*)")
-PY
+' "$DESKTOP_AUTH"
 
-    echo "==> 2/4 homelab auth.json do container"
-    ssh -o ConnectTimeout=30 "$HOMELAB" "sudo python3 - '$REMOTE_AUTH' <<'PY'
+    echo "==> 2/5 homelab auth.json do container"
+    printf '%s' "$new" | ssh -o ConnectTimeout=30 "$HOMELAB" "sudo python3 -c '
 import json, os, shutil, sys, time
-path, key = sys.argv[1], sys.argv[2]
+path = sys.argv[1]
+key = sys.stdin.read().strip()
+if not key.startswith(\"sk-\"):
+    raise SystemExit(\"chave recebida invalida (vazia?)\")
 d = json.load(open(path))
-shutil.copy2(path, f'{path}.bak-rot-{time.strftime(\"%Y%m%d%H%M%S\")}')
-d.setdefault('openrouter', {})['key'] = key
-d['openrouter']['type'] = d['openrouter'].get('type', 'api')
-tmp = path + '.tmp'
-with open(tmp, 'w') as f:
+shutil.copy2(path, path + \".bak-rot-\" + time.strftime(\"%Y%m%d%H%M%S\"))
+d.setdefault(\"openrouter\", {})[\"key\"] = key
+d[\"openrouter\"][\"type\"] = d[\"openrouter\"].get(\"type\", \"api\")
+tmp = path + \".tmp\"
+with open(tmp, \"w\") as f:
     json.dump(d, f, indent=2)
 os.replace(tmp, path)
-print('   ok (backup .bak-rot-*)')
-PY"
+print(\"   ok (backup .bak-rot-*)\")
+' '$REMOTE_AUTH'"
 
-    echo "==> 3/4 reiniciar container opencode + Sinaleira/proxy do homelab"
+    echo "==> 3/5 auth.json do usuario homelab (e' o que a Sinaleira le)"
+    printf '%s' "$new" | ssh -o ConnectTimeout=30 "$HOMELAB" "python3 -c '
+import json, os, shutil, sys, time
+path = os.path.expanduser(\"~/.local/share/opencode/auth.json\")
+key = sys.stdin.read().strip()
+if not key.startswith(\"sk-\"):
+    raise SystemExit(\"chave recebida invalida (vazia?)\")
+d = json.load(open(path))
+shutil.copy2(path, path + \".bak-rot-\" + time.strftime(\"%Y%m%d%H%M%S\"))
+d.setdefault(\"openrouter\", {})[\"key\"] = key
+d[\"openrouter\"][\"type\"] = d[\"openrouter\"].get(\"type\", \"api\")
+tmp = path + \".tmp\"
+with open(tmp, \"w\") as f:
+    json.dump(d, f, indent=2)
+os.replace(tmp, path)
+print(\"   ok (backup .bak-rot-*)\")
+'"
+
+    echo "==> 4/5 reiniciar container opencode + Sinaleira/proxy do homelab"
     ssh -o ConnectTimeout=60 "$HOMELAB" "
 sudo docker restart opencode >/dev/null
 sleep 5
@@ -102,20 +127,22 @@ sudo systemctl restart sinaleira.service sinaleira-proxy.service
 sleep 3
 systemctl is-active sinaleira.service sinaleira-proxy.service | tr '\n' ' '; echo"
 
-    echo "==> 4/4 resincronizar o Hermes (model.api_key vem do /best)"
+    echo "==> 5/5 resincronizar o Hermes (model.api_key vem do /best)"
     ssh -o ConnectTimeout=60 "$HOMELAB" "python3 ~/.local/bin/hermes-model-sync.py 2>&1 | tail -2"
 
     echo
     echo "== validacao =="
     ssh -o ConnectTimeout=60 "$HOMELAB" "curl -s -m 120 'http://127.0.0.1:8766/best?usable=openai&scope=cloud&check=1' | python3 -c \"
-import json,sys
+import json,sys,hashlib
 d=json.load(sys.stdin); m=d.get('model') or {}
-print('  homelab /best ->', m.get('provider'), '/', m.get('model_id'), '| score', m.get('score'))
+k=(d.get('openai') or {}).get('api_key') or ''
+print('  homelab /best ->', m.get('provider'), '/', m.get('model_id'), '| score', m.get('score'), '| chave sha256:', hashlib.sha256(k.encode()).hexdigest()[:12])
 \""
     curl -s -m 120 "http://127.0.0.1:8765/best?usable=openai&scope=cloud&check=1" | python3 -c "
-import json,sys
+import json,sys,hashlib
 d=json.load(sys.stdin); m=d.get('model') or {}
-print('  desktop /best ->', m.get('provider'), '/', m.get('model_id'), '| score', m.get('score'))
+k=(d.get('openai') or {}).get('api_key') or ''
+print('  desktop /best ->', m.get('provider'), '/', m.get('model_id'), '| score', m.get('score'), '| chave sha256:', hashlib.sha256(k.encode()).hexdigest()[:12])
 "
     echo
     echo "Audite de novo com: bash deploy/rotate/rotate_openrouter_key.sh --audit"
