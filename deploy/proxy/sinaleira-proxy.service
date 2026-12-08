@@ -1,0 +1,29 @@
+[Unit]
+Description=Sinaleira Proxy - OpenAI-compatible leve (modelo FREE via /best)
+Documentation=https://github.com/eddiejdi/sinaleira-de-IA
+After=network-online.target sinaleira.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=homelab
+Group=homelab
+WorkingDirectory=/opt/sinaleira-proxy
+EnvironmentFile=-/etc/sinaleira/sinaleira.env
+Environment=PYTHONUNBUFFERED=1
+Environment=HOME=/home/homelab
+Environment=SINALEIRA_URL=http://127.0.0.1:8766
+Environment=SINALEIRA_PROXY_HOST=127.0.0.1
+Environment=SINALEIRA_PROXY_PORT=8767
+ExecStart=/usr/bin/python3 /opt/sinaleira-proxy/sinaleira_proxy.py
+Restart=always
+RestartSec=10
+# endpoint simples de leitura; mantem escopo minimo
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/homelab/.cache
+
+[Install]
+WantedBy=multi-user.target
